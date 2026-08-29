@@ -1,0 +1,70 @@
+'use client';
+
+/**
+ * Thin fetch wrapper for client components.
+ * Throws an `ApiError` carrying the server's error `code` so the UI can decide
+ * whether to offer the paste-import fallback (PROMPT.md §3).
+ */
+
+import type { ApiErrorBody } from './types';
+
+export class ApiError extends Error {
+  code: string;
+  retryable: boolean;
+
+  constructor(message: string, code = 'unknown', retryable = false) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+    this.retryable = retryable;
+  }
+}
+
+async function handle<T>(response: Response): Promise<T> {
+  if (response.ok) {
+    return (await response.json()) as T;
+  }
+
+  let body: ApiErrorBody | null = null;
+  try {
+    body = (await response.json()) as ApiErrorBody;
+  } catch {
+    /* non-JSON error body */
+  }
+
+  throw new ApiError(
+    body?.error ?? `Request failed with status ${response.status}.`,
+    body?.code ?? 'unknown',
+    body?.retryable ?? false
+  );
+}
+
+export async function apiGet<T>(url: string): Promise<T> {
+  return handle<T>(await fetch(url, { credentials: 'same-origin' }));
+}
+
+export async function apiPost<T>(url: string, body: unknown): Promise<T> {
+  return handle<T>(
+    await fetch(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  );
+}
+
+export async function apiPut<T>(url: string, body: unknown): Promise<T> {
+  return handle<T>(
+    await fetch(url, {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  );
+}
+
+export async function apiDelete<T>(url: string): Promise<T> {
+  return handle<T>(await fetch(url, { method: 'DELETE', credentials: 'same-origin' }));
+}
