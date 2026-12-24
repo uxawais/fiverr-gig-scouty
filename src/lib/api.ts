@@ -1,14 +1,5 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@/auth';
 import { FetchError } from './errors';
-
-export async function requireSession() {
-  return await auth();
-}
-
-export function unauthorized() {
-  return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
-}
 
 export function badRequest(message: string) {
   return NextResponse.json({ error: message }, { status: 400 });

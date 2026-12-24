@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireSession, unauthorized, notFound, apiError } from '@/lib/api';
+import { notFound, apiError } from '@/lib/api';
 import { getDb } from '@/db';
 import {
   gigs,
@@ -21,8 +21,6 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await requireSession())) return unauthorized();
-
   const { id } = await params;
 
   try {

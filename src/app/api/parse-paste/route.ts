@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireSession, unauthorized, badRequest, apiError } from '@/lib/api';
+import { badRequest, apiError } from '@/lib/api';
 import { parseGigMarkdown } from '@/lib/parser/gig-parser';
 import { readSellerProfile } from '@/lib/parser/seller-parser';
 import { normalizeFiverrUrl, parseFiverrTarget } from '@/lib/jina';
@@ -16,8 +16,6 @@ export const dynamic = 'force-dynamic';
  * The import is recorded in fetchLog with source='paste'.
  */
 export async function POST(request: Request) {
-  if (!(await requireSession())) return unauthorized();
-
   let body: { rawText?: unknown; url?: unknown; kind?: unknown };
   try {
     body = await request.json();

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireSession, unauthorized, badRequest, apiError } from '@/lib/api';
+import { badRequest, apiError } from '@/lib/api';
 import {
   normalizeFiverrUrl,
   parseFiverrTarget,
@@ -33,8 +33,6 @@ interface AnalyzeItem {
  * reader proxy, parse, persist, snapshot and diff.
  */
 export async function POST(request: Request) {
-  if (!(await requireSession())) return unauthorized();
-
   let body: { urls?: unknown; force?: unknown };
   try {
     body = await request.json();

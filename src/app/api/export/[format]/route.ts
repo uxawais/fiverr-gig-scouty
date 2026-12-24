@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireSession, unauthorized, badRequest, apiError } from '@/lib/api';
+import { badRequest, apiError } from '@/lib/api';
 import { getDb } from '@/db';
 import { deliveryLabel } from '@/lib/delivery';
 import {
@@ -26,8 +26,6 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ format: string }> }
 ) {
-  if (!(await requireSession())) return unauthorized();
-
   const { format } = await params;
   if (format !== 'csv' && format !== 'json') {
     return badRequest('Format must be "csv" or "json".');

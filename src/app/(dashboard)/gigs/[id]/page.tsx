@@ -1,5 +1,4 @@
-import { auth } from '@/auth';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { getGigDetail } from '@/lib/queries';
 import { getSettings } from '@/lib/settings';
 import { GigDetailView } from '@/components/GigDetailView';
@@ -11,9 +10,6 @@ export default async function GigPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await auth();
-  if (!session) redirect('/login');
-
   const { id } = await params;
   const [gig, settings] = await Promise.all([
     getGigDetail(id),

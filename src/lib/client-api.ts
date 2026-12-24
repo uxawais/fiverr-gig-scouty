@@ -21,9 +21,6 @@ export class ApiError extends Error {
 }
 
 async function handle<T>(response: Response): Promise<T> {
-  if (response.status === 401) {
-    throw new ApiError('Your session expired. Sign in again to continue.', 'unauthorized');
-  }
   if (!response.headers.get('content-type')?.includes('application/json')) {
     throw new ApiError('The server returned an unexpected response. Check the Worker deployment.');
   }

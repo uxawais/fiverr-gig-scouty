@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireSession, unauthorized, badRequest, apiError } from '@/lib/api';
+import { badRequest, apiError } from '@/lib/api';
 import { fetchFiverrPage, sellerProfileUrl } from '@/lib/jina';
 import { readSellerProfile } from '@/lib/parser/seller-parser';
 import { upsertSeller, logFetch } from '@/lib/store';
@@ -16,8 +16,6 @@ export const dynamic = 'force-dynamic';
  * parsed from the profile page's gig cards.
  */
 export async function POST(request: Request) {
-  if (!(await requireSession())) return unauthorized();
-
   let body: { username?: unknown };
   try {
     body = await request.json();

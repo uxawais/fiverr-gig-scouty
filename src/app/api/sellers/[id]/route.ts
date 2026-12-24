@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireSession, unauthorized, notFound, apiError } from '@/lib/api';
+import { notFound, apiError } from '@/lib/api';
 import { getDb } from '@/db';
 import { sellers, gigs, reviews as reviewsTable } from '@/db/schema';
 import { eq, desc, inArray } from 'drizzle-orm';
@@ -16,8 +16,6 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await requireSession())) return unauthorized();
-
   const { id } = await params;
 
   try {

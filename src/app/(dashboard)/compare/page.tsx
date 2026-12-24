@@ -1,5 +1,3 @@
-import { auth } from '@/auth';
-import { redirect } from 'next/navigation';
 import { listGigsForLibrary } from '@/lib/queries';
 import { CompareView } from '@/components/CompareView';
 
@@ -10,9 +8,6 @@ export default async function ComparePage({
 }: {
   searchParams: Promise<{ ids?: string }>;
 }) {
-  const session = await auth();
-  if (!session) redirect('/login');
-
   const { ids: idsParam } = await searchParams;
   const initialIds = (idsParam ?? '')
     .split(',')

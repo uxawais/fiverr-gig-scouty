@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireSession, unauthorized, badRequest, apiError } from '@/lib/api';
+import { badRequest, apiError } from '@/lib/api';
 import { getDb } from '@/db';
 import { deliveryLabel } from '@/lib/delivery';
 import { gigs, sellers, packages as packagesTable, reviews as reviewsTable } from '@/db/schema';
@@ -14,8 +14,6 @@ export const dynamic = 'force-dynamic';
  * side-by-side comparison table.
  */
 export async function GET(request: Request) {
-  if (!(await requireSession())) return unauthorized();
-
   const ids = (new URL(request.url).searchParams.get('ids') ?? '')
     .split(',')
     .map((s) => s.trim())

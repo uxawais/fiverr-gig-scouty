@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireSession, unauthorized, apiError } from '@/lib/api';
+import { apiError } from '@/lib/api';
 import { getDb } from '@/db';
 import { sellers, gigs } from '@/db/schema';
 import { desc, eq, sql } from 'drizzle-orm';
@@ -9,8 +9,6 @@ export const dynamic = 'force-dynamic';
 
 /** GET /api/sellers — every saved seller with its gig count. */
 export async function GET() {
-  if (!(await requireSession())) return unauthorized();
-
   try {
     const db = getDb();
     const counts = db

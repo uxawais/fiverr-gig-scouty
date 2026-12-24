@@ -1,5 +1,4 @@
-import { auth } from '@/auth';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { getSellerDetail } from '@/lib/queries';
 import { SellerDetailView } from '@/components/SellerDetailView';
 
@@ -10,9 +9,6 @@ export default async function SellerPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await auth();
-  if (!session) redirect('/login');
-
   const { id } = await params;
   const seller = await getSellerDetail(id);
 

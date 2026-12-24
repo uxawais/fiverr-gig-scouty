@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireSession, unauthorized, badRequest, notFound, apiError } from '@/lib/api';
+import { badRequest, notFound, apiError } from '@/lib/api';
 import { getDb } from '@/db';
 import { sellers } from '@/db/schema';
 import { eq } from 'drizzle-orm';
@@ -17,8 +17,6 @@ export const dynamic = 'force-dynamic';
  * Read the seller profile and return its visible catalog cards.
  */
 export async function POST(request: Request) {
-  if (!(await requireSession())) return unauthorized();
-
   let body: { sellerId?: unknown };
   try {
     body = await request.json();

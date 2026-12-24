@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireSession, unauthorized, apiError, badRequest } from '@/lib/api';
+import { apiError, badRequest } from '@/lib/api';
 import { getDb } from '@/db';
 import { gigs, sellers } from '@/db/schema';
 import { inArray } from 'drizzle-orm';
@@ -13,8 +13,6 @@ export const dynamic = 'force-dynamic';
  * snapshot count / latest snapshot age.
  */
 export async function GET() {
-  if (!(await requireSession())) return unauthorized();
-
   try {
     return NextResponse.json({ gigs: await listGigsForLibrary() });
   } catch (error) {
@@ -31,8 +29,6 @@ export async function GET() {
  * Users, settings and the fetch log are always preserved.
  */
 export async function DELETE(request: Request) {
-  if (!(await requireSession())) return unauthorized();
-
   try {
     const db = getDb();
     const url = new URL(request.url);

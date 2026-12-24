@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireSession, unauthorized, apiError } from '@/lib/api';
+import { apiError } from '@/lib/api';
 import { getDb } from '@/db';
 import { fetchLog } from '@/db/schema';
 import { desc } from 'drizzle-orm';
@@ -15,8 +15,6 @@ export const dynamic = 'force-dynamic';
  * cache ('cache'). A cached re-analysis must produce zero 'proxy' rows.
  */
 export async function GET(request: Request) {
-  if (!(await requireSession())) return unauthorized();
-
   try {
     const db = getDb();
     const limitParam = Number(new URL(request.url).searchParams.get('limit') ?? '50');

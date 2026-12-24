@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireSession, unauthorized, badRequest, apiError } from '@/lib/api';
+import { badRequest, apiError } from '@/lib/api';
 import { saveGig, logFetch } from '@/lib/store';
 import type { ParsedGig, ParsedPackage, ParsedReview } from '@/lib/parser/gig-parser';
 
@@ -20,8 +20,6 @@ export const dynamic = 'force-dynamic';
 const TIERS = ['basic', 'standard', 'premium'] as const;
 
 export async function POST(request: Request) {
-  if (!(await requireSession())) return unauthorized();
-
   const startedAt = Date.now();
 
   try {
