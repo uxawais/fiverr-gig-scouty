@@ -3,6 +3,7 @@
  * Pure function, no side effects. Handles missing data with explicit nulls.
  */
 
+import { deliveryLabel } from '../delivery';
 import {
   stripMarkdown,
   parsePrice,
@@ -325,8 +326,7 @@ function parsePackages(md: string): ParsedPackage[] {
       if (label === 'revisions') {
         packages[i].revisions = value || null;
       } else if (label === 'delivery time') {
-        // Strip an express surcharge annotation such as "1 day (+$20)".
-        packages[i].deliveryDaysText = value.replace(/\s*\(\+\$\d+\)/g, '').trim() || null;
+        packages[i].deliveryDaysText = deliveryLabel(value);
       } else if (label.includes('number of items') || label === 'items') {
         packages[i].items = value || null;
       } else if (label.includes('design concepts') || label === 'concepts') {

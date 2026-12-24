@@ -4,6 +4,7 @@
  */
 
 import { getDb } from '@/db';
+import { deliveryLabel } from './delivery';
 import {
   gigs,
   sellers,
@@ -359,7 +360,7 @@ export function toPackageView(p: typeof packagesTable.$inferSelect): PackageView
     badgeName: p.badgeName,
     price: toNum(p.price),
     priceWithFees: toNum(p.priceWithFees),
-    deliveryDaysText: p.deliveryDaysText,
+    deliveryDaysText: deliveryLabel(p.deliveryDaysText),
     revisions: p.revisions,
     items: p.items,
     concepts: p.concepts,

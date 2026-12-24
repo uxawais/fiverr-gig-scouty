@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireSession, unauthorized, badRequest, apiError } from '@/lib/api';
 import { getDb } from '@/db';
+import { deliveryLabel } from '@/lib/delivery';
 import {
   gigs,
   sellers,
@@ -100,7 +101,7 @@ export async function GET(
                   badgeName: p.badgeName,
                   price: p.price === null ? null : Number(p.price),
                   priceWithFees: p.priceWithFees === null ? null : Number(p.priceWithFees),
-                  deliveryDaysText: p.deliveryDaysText,
+                  deliveryDaysText: deliveryLabel(p.deliveryDaysText),
                   revisions: p.revisions,
                   items: p.items,
                   concepts: p.concepts,
@@ -188,7 +189,7 @@ export async function GET(
             p.badgeName,
             p.price,
             p.priceWithFees,
-            p.deliveryDaysText,
+            deliveryLabel(p.deliveryDaysText),
             p.revisions,
             p.items,
             p.concepts,

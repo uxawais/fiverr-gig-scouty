@@ -22,6 +22,7 @@ import type { ParsedGig } from './parser/gig-parser';
 import type { ParsedSellerProfile } from './parser/seller-parser';
 import { hashString } from './parser/utils';
 import { FetchError } from './errors';
+import { deliveryLabel } from './delivery';
 
 export type FetchSource = 'proxy' | 'paste' | 'cache';
 
@@ -274,8 +275,8 @@ function diffSnapshots(prev: SnapshotShape, next: SnapshotShape) {
     push(`package.${pkg.tier}.price`, String(before.price ?? ''), String(pkg.price ?? ''));
     push(
       `package.${pkg.tier}.deliveryDays`,
-      before.deliveryDaysText ?? null,
-      pkg.deliveryDaysText ?? null
+      deliveryLabel(before.deliveryDaysText),
+      deliveryLabel(pkg.deliveryDaysText)
     );
     push(`package.${pkg.tier}.revisions`, before.revisions ?? null, pkg.revisions ?? null);
   }
