@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import type { GigDetail, MoreFromSellerView } from '@/lib/types';
 import { Badge, CacheBadge, Rating, StarBreakdown } from './ui';
 import { HistoryChart } from './HistoryChart';
-import { apiPost } from '@/lib/client-api';
+import { RefreshGig } from './RefreshGig';
+import { analyzeGig } from '@/lib/client-api';
 
 export function GigDetailView({
   gig,
@@ -15,42 +16,16 @@ export function GigDetailView({
   cacheTtlHours: number;
 }) {
   const router = useRouter();
-  const [refreshing, setRefreshing] = useState(false);
   const [analyzingSlug, setAnalyzingSlug] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-
-  async function handleForceRefresh() {
-    setRefreshing(true);
-    setMessage(null);
-    try {
-      await apiPost('/api/analyze', {
-        urls: [gig.url],
-        force: true,
-      });
-      router.refresh();
-      setMessage('Gig refreshed with a new snapshot.');
-    } catch (err) {
-      setMessage(`Refresh failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
-    } finally {
-      setRefreshing(false);
-    }
-  }
 
   async function handleAnalyzeMore(item: MoreFromSellerView) {
     const targetUrl = `https://www.fiverr.com/${gig.username}/${item.slug}`;
     setAnalyzingSlug(item.slug);
     setMessage(null);
     try {
-      const res = await apiPost<{ results: Array<{ status: string; gigId?: string; error?: string }> }>('/api/analyze', {
-        urls: [targetUrl],
-        force: false,
-      });
-      const result = res.results[0];
-      if (result.gigId) {
-        router.push(`/gigs/${result.gigId}`);
-      } else {
-        setMessage(`Analyze status: ${result.status}${result.error ? ` (${result.error})` : ''}`);
-      }
+      const gigId = await analyzeGig(targetUrl);
+      router.push(`/gigs/${gigId}`);
     } catch (err) {
       setMessage(`Analyze failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
     } finally {
@@ -94,14 +69,7 @@ export function GigDetailView({
         </div>
 
         <div className="no-print" style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn"
-            onClick={handleForceRefresh}
-            disabled={refreshing}
-          >
-            {refreshing ? 'Refreshing…' : 'Force refresh'}
-          </button>
+          <RefreshGig url={gig.url} />
           <a
             className="btn"
             href={gig.url}

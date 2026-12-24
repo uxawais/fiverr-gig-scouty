@@ -74,7 +74,7 @@ export function CacheBadge({
 }) {
   if (ageHours === null) return null;
 
-  const fresh = ageHours <= ttlHours;
+  const fresh = ttlHours > 0 && ageHours < ttlHours;
   const label = ageHours < 1
     ? `${Math.round(ageHours * 60)}m old`
     : ageHours < 48

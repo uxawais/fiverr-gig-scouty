@@ -1,11 +1,12 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import type { SellerDetail } from '@/lib/types';
 import { Badge, Rating } from './ui';
-import { ProgressQueue } from './ProgressQueue';
+import { SellerCatalog, type CatalogItem } from './SellerCatalog';
 import { apiPost } from '@/lib/client-api';
+import { PasteImport } from './PasteImport';
+import { useRouter } from 'next/navigation';
 
 interface ComplaintBucket {
   name: string;
@@ -15,27 +16,25 @@ interface ComplaintBucket {
 
 export function SellerDetailView({ seller }: { seller: SellerDetail }) {
   const router = useRouter();
+  const [pasteOpen, setPasteOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'positive' | 'negative'>('positive');
-  const [deepScanRunning, setDeepScanRunning] = useState(false);
-  const [deepScanUrls, setDeepScanUrls] = useState<string[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [catalog, setCatalog] = useState<CatalogItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function startDeepScan() {
+  async function loadCatalog() {
     setError(null);
-    setDeepScanRunning(true);
+    setLoading(true);
     try {
-      const res = await apiPost<{ sellerId: string; gigUrls: string[] }>('/api/sellers/deep-scan', {
+      const res = await apiPost<{ gigs: CatalogItem[] }>('/api/sellers/deep-scan', {
         sellerId: seller.id,
       });
-      if (res.gigUrls.length === 0) {
-        setError('No gig URLs found in this seller catalog.');
-        setDeepScanRunning(false);
-      } else {
-        setDeepScanUrls(res.gigUrls);
-      }
+      setCatalog(res.gigs);
+      router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Deep scan failed to initialize.');
-      setDeepScanRunning(false);
+      setError(err instanceof Error ? err.message : 'Could not load the catalog.');
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -112,10 +111,10 @@ export function SellerDetailView({ seller }: { seller: SellerDetail }) {
           <button
             type="button"
             className="btn btn-primary"
-            onClick={startDeepScan}
-            disabled={deepScanRunning}
+            onClick={loadCatalog}
+            disabled={loading}
           >
-            {deepScanRunning ? 'Scanning catalog…' : 'Deep-Scan Catalog'}
+            {loading ? 'Loading catalog…' : 'View seller catalog'}
           </button>
           <a
             className="btn"
@@ -132,26 +131,22 @@ export function SellerDetailView({ seller }: { seller: SellerDetail }) {
       {error && (
         <div className="error-card" style={{ marginBottom: 'var(--space-lg)' }} role="alert">
           {error}
+          <button type="button" onClick={() => setPasteOpen(true)}>Paste seller profile</button>
         </div>
       )}
 
-      {/* Deep-Scan Progress Queue */}
-      {deepScanUrls && (
-        <div style={{ marginBottom: 'var(--space-xl)' }}>
-          <ProgressQueue
-            urls={deepScanUrls}
-            onComplete={() => {
-              setDeepScanUrls(null);
-              setDeepScanRunning(false);
-              router.refresh();
-            }}
-            onCancel={() => {
-              setDeepScanUrls(null);
-              setDeepScanRunning(false);
-            }}
-          />
-        </div>
+      {pasteOpen && (
+        <PasteImport
+          initialKind="seller"
+          seedUrl={`https://www.fiverr.com/${seller.username}`}
+          onClose={() => setPasteOpen(false)}
+          onSaved={() => {
+            setError(null);
+            router.refresh();
+          }}
+        />
       )}
+      {catalog && <SellerCatalog gigs={catalog} />}
 
       {/* Seller Details Card */}
       <div className="grid grid-2" style={{ marginBottom: 'var(--space-xl)', alignItems: 'start' }}>
@@ -210,7 +205,7 @@ export function SellerDetailView({ seller }: { seller: SellerDetail }) {
 
         {seller.gigs.length === 0 ? (
           <p className="subtle">
-            No gigs from this seller have been scanned into your library yet. Click "Deep-Scan Catalog" above to import them.
+            No gigs from this seller have been saved yet.
           </p>
         ) : (
           <div className="grid grid-3">

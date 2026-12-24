@@ -23,8 +23,10 @@ export default function LoginPage() {
         redirect: false,
       });
 
-      if (result?.error) {
+      if (result?.error === 'CredentialsSignin') {
         setError('Invalid email or password');
+      } else if (!result?.ok || result.error) {
+        setError('Sign-in is unavailable. Check /api/health and the Worker configuration.');
       } else {
         router.push('/');
         router.refresh();
@@ -54,7 +56,7 @@ export default function LoginPage() {
             fontSize: '2rem',
             marginBottom: 'var(--space-sm)',
           }}>
-            🔍 Gig Scout
+            Gig Scout
           </h1>
           <p style={{ color: 'var(--text-secondary)' }}>
             Fiverr competitive research platform
@@ -67,7 +69,7 @@ export default function LoginPage() {
           gap: 'var(--space-md)',
         }}>
           {error && (
-            <div style={{
+            <div role="alert" style={{
               padding: 'var(--space-sm) var(--space-md)',
               background: 'var(--accent-red-muted)',
               border: '1px solid var(--accent-red)',

@@ -1,5 +1,6 @@
-import { auth } from '@/auth';
+import { auth, signOut } from '@/auth';
 import { redirect } from 'next/navigation';
+import Link from 'next/link';
 
 export default async function DashboardLayout({
   children,
@@ -15,29 +16,34 @@ export default async function DashboardLayout({
         borderBottom: '1px solid var(--border-default)',
         padding: 'var(--space-md) var(--space-lg)',
         display: 'flex',
+        flexWrap: 'wrap',
+        gap: 'var(--space-md)',
         alignItems: 'center',
         justifyContent: 'space-between',
         background: 'var(--bg-deep)',
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-md)' }}>
-          <h1 style={{
+        <div className="flex flex-wrap items-center gap-md">
+          <Link href="/" style={{
             fontFamily: 'var(--font-display)',
             fontSize: '1.25rem',
             fontWeight: 600,
           }}>
-            🔍 Gig Scout
-          </h1>
+            Gig Scout
+          </Link>
           <nav style={{ display: 'flex', gap: 'var(--space-md)' }}>
-            <a href="/" style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>Library</a>
-            <a href="/compare" style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>Compare</a>
-            <a href="/settings" style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>Settings</a>
+            <Link href="/">Library</Link>
+            <Link href="/compare">Compare</Link>
+            <Link href="/settings">Settings</Link>
           </nav>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-md)' }}>
-          <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+        <div className="flex flex-wrap items-center gap-md">
+          <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', overflowWrap: 'anywhere' }}>
             {session.user?.email}
           </span>
-          <form action="/api/auth/signout" method="POST">
+          <form action={async () => {
+            'use server';
+            await signOut({ redirectTo: '/login' });
+          }}>
             <button type="submit" style={{
               background: 'transparent',
               border: '1px solid var(--border-default)',

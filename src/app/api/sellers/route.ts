@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireSession, unauthorized, apiError } from '@/lib/api';
-import { db } from '@/db';
+import { getDb } from '@/db';
 import { sellers, gigs } from '@/db/schema';
 import { desc, eq, sql } from 'drizzle-orm';
 
@@ -12,6 +12,7 @@ export async function GET() {
   if (!(await requireSession())) return unauthorized();
 
   try {
+    const db = getDb();
     const counts = db
       .select({
         sellerId: gigs.sellerId,

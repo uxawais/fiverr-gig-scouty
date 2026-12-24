@@ -4,7 +4,7 @@
  * previous one to produce `changes` rows.
  */
 
-import { db } from '@/db';
+import { getDb } from '@/db';
 import {
   sellers,
   gigs,
@@ -17,9 +17,12 @@ import {
   fetchLog,
 } from '@/db/schema';
 import { eq, and, desc, sql } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
 import type { ParsedGig } from './parser/gig-parser';
 import type { ParsedSellerProfile } from './parser/seller-parser';
 import { hashString } from './parser/utils';
+import { FetchError } from './errors';
+import { deliveryLabel } from './delivery';
 
 export type FetchSource = 'proxy' | 'paste' | 'cache';
 
@@ -38,6 +41,7 @@ export async function logFetch(entry: {
   durationMs: number;
 }): Promise<void> {
   try {
+    const db = getDb();
     await db.insert(fetchLog).values({
       targetType: entry.targetType,
       target: entry.target.slice(0, 500),
@@ -56,21 +60,26 @@ export async function logFetch(entry: {
 export async function upsertSeller(profile: ParsedSellerProfile): Promise<string | null> {
   if (!profile.username) return null;
 
+  const [seller] = await sellerUpsert(profile).returning({ id: sellers.id });
+  return seller?.id ?? null;
+}
+
+function sellerUpsert(profile: Omit<ParsedSellerProfile, 'gigCatalog'>) {
   const values = {
     username: profile.username,
     displayName: profile.displayName,
     title: profile.title,
     level: profile.level,
     rating: num(profile.rating),
-    reviewsCount: profile.reviewsCount ?? 0,
+    reviewsCount: profile.reviewsCount,
     country: profile.country,
     memberSince: profile.memberSince,
     avgResponse: profile.avgResponse,
     lastDelivery: profile.lastDelivery,
-    languages: profile.languages ?? [],
+    languages: profile.languages?.length ? profile.languages : null,
     bio: profile.bio,
     hourlyRate: profile.hourlyRate,
-    clients: profile.clients ?? [],
+    clients: profile.clients?.length ? profile.clients : null,
     updatedAt: new Date(),
   };
 
@@ -82,13 +91,10 @@ export async function upsertSeller(profile: ParsedSellerProfile): Promise<string
     if (value !== null && value !== undefined) patch[key] = value;
   }
 
-  const inserted = await db
+  return getDb()
     .insert(sellers)
     .values({ username: profile.username, ...patch } as typeof sellers.$inferInsert)
-    .onConflictDoUpdate({ target: sellers.username, set: patch })
-    .returning({ id: sellers.id });
-
-  return inserted[0]?.id ?? null;
+    .onConflictDoUpdate({ target: sellers.username, set: patch });
 }
 
 // ── Gigs ───────────────────────────────────────────────────────────────────
@@ -106,18 +112,27 @@ export async function saveGig(parsed: ParsedGig): Promise<SaveGigResult> {
     throw new Error('Parsed gig is missing username or slug.');
   }
 
-  // Attach the seller when we know who it is.
-  const sellerRows = await db
-    .select({ id: sellers.id })
-    .from(sellers)
-    .where(eq(sellers.username, username));
-  const sellerId = sellerRows[0]?.id ?? null;
+  const db = getDb();
+  const [current] = await db
+    .select({ id: gigs.id, previous: snapshots })
+    .from(gigs)
+    .leftJoin(snapshots, eq(gigs.id, snapshots.gigId))
+    .where(and(eq(gigs.username, username), eq(gigs.slug, slug)))
+    .orderBy(desc(snapshots.takenAt))
+    .limit(1);
 
+  const gigId = current?.id ?? crypto.randomUUID();
+  const previous = current?.previous;
+  if (previous?.packagesJson?.some(pkg => pkg.price != null) &&
+      !parsed.packages.some(pkg => pkg.price != null)) {
+    throw new FetchError('truncated', 'The saved gig has prices, but this page has none. Include the full package table.');
+  }
+  const snapshotId = crypto.randomUUID();
   const tagsValue = parsed.tags === 'not displayed' ? null : parsed.tags;
   const descriptionHash = parsed.description ? hashString(parsed.description) : null;
 
   const gigValues = {
-    sellerId,
+    sellerId: sql<string>`(select id from sellers where username = ${username})`,
     username,
     slug,
     title: parsed.title || null,
@@ -133,26 +148,19 @@ export async function saveGig(parsed: ParsedGig): Promise<SaveGigResult> {
     updatedAt: new Date(),
   };
 
-  const inserted = await db
-    .insert(gigs)
-    .values(gigValues)
-    .onConflictDoUpdate({
-      target: [gigs.username, gigs.slug],
-      set: { ...gigValues, firstSeenAt: sql`${gigs.firstSeenAt}` },
-    })
-    .returning({ id: gigs.id });
-
-  const gigId = inserted[0].id;
-
-  // Replace the child collections — the parsed page is always the full picture
-  // of what Fiverr displayed for this gig.
-  await db.delete(packagesTable).where(eq(packagesTable.gigId, gigId));
-  await db.delete(faqsTable).where(eq(faqsTable.gigId, gigId));
-  await db.delete(tagsTable).where(eq(tagsTable.gigId, gigId));
-  await db.delete(reviewsTable).where(eq(reviewsTable.gigId, gigId));
+  // Neon HTTP batches run in one Postgres transaction. A failed insert must
+  // roll back the old package rows, reviews, snapshot and seller together.
+  const writes: BatchItem<'pg'>[] = [
+    db.insert(gigs).values({ ...gigValues, id: gigId })
+      .onConflictDoUpdate({ target: gigs.id, set: gigValues }),
+    db.delete(packagesTable).where(eq(packagesTable.gigId, gigId)),
+    db.delete(faqsTable).where(eq(faqsTable.gigId, gigId)),
+    db.delete(tagsTable).where(eq(tagsTable.gigId, gigId)),
+    db.delete(reviewsTable).where(eq(reviewsTable.gigId, gigId)),
+  ];
 
   if (parsed.packages.length > 0) {
-    await db.insert(packagesTable).values(
+    writes.push(db.insert(packagesTable).values(
       parsed.packages.map((p) => ({
         gigId,
         tier: p.tier,
@@ -166,26 +174,26 @@ export async function saveGig(parsed: ParsedGig): Promise<SaveGigResult> {
         features: p.features ?? {},
         descriptionText: p.descriptionText,
       }))
-    );
+    ));
   }
 
   if (parsed.faqs.length > 0) {
-    await db.insert(faqsTable).values(
+    writes.push(db.insert(faqsTable).values(
       parsed.faqs.map((f, i) => ({
         gigId,
         question: f.question,
         answer: f.answer,
         orderIdx: i,
       }))
-    );
+    ));
   }
 
   if (tagsValue && tagsValue.length > 0) {
-    await db.insert(tagsTable).values(tagsValue.map((tag) => ({ gigId, tag })));
+    writes.push(db.insert(tagsTable).values(tagsValue.map((tag) => ({ gigId, tag }))));
   }
 
   if (parsed.reviews.length > 0) {
-    await db.insert(reviewsTable).values(
+    writes.push(db.insert(reviewsTable).values(
       parsed.reviews.map((r) => ({
         gigId,
         buyer: r.buyer,
@@ -200,7 +208,7 @@ export async function saveGig(parsed: ParsedGig): Promise<SaveGigResult> {
         files: r.files ?? [],
         fetchedAt: new Date(),
       }))
-    );
+    ));
   }
 
   // ── Snapshot + change detection ──────────────────────────────────────────
@@ -211,41 +219,23 @@ export async function saveGig(parsed: ParsedGig): Promise<SaveGigResult> {
     revisions: p.revisions,
   }));
 
-  const previous = await db
-    .select()
-    .from(snapshots)
-    .where(eq(snapshots.gigId, gigId))
-    .orderBy(desc(snapshots.takenAt))
-    .limit(1);
+  const snapshot = {
+    rating: num(parsed.rating),
+    reviewsCount: parsed.reviewsCount ?? 0,
+    packagesJson,
+    tagsJson: tagsValue,
+    descriptionHash,
+  };
+  writes.push(db.insert(snapshots).values({ ...snapshot, id: snapshotId, gigId }));
+  const differences = previous ? diffSnapshots(previous, snapshot) : [];
+  if (differences.length) {
+    writes.push(db.insert(changes).values(
+      differences.map((row) => ({ gigId, snapshotId, ...row }))
+    ));
+  }
+  await db.batch([sellerUpsert({ ...parsed.seller, username }), ...writes]);
 
-  const snapshotRows = await db
-    .insert(snapshots)
-    .values({
-      gigId,
-      takenAt: new Date(),
-      rating: num(parsed.rating),
-      reviewsCount: parsed.reviewsCount ?? 0,
-      packagesJson,
-      tagsJson: tagsValue,
-      descriptionHash,
-    })
-    .returning({ id: snapshots.id });
-
-  const snapshotId = snapshotRows[0].id;
-  const prev = previous[0];
-  const isFirstSnapshot = !prev;
-
-  const changeCount = prev
-    ? await recordChanges(gigId, snapshotId, prev, {
-        rating: num(parsed.rating),
-        reviewsCount: parsed.reviewsCount ?? 0,
-        packagesJson,
-        tagsJson: tagsValue,
-        descriptionHash,
-      })
-    : 0;
-
-  return { gigId, snapshotId, isFirstSnapshot, changeCount };
+  return { gigId, snapshotId, isFirstSnapshot: !previous, changeCount: differences.length };
 }
 
 type SnapshotShape = {
@@ -261,16 +251,7 @@ type SnapshotShape = {
   descriptionHash: string | null;
 };
 
-/**
- * Diff the previous snapshot against the new one and write one `changes` row
- * per detected difference. Identical snapshots write nothing.
- */
-async function recordChanges(
-  gigId: string,
-  snapshotId: string,
-  prev: SnapshotShape,
-  next: SnapshotShape
-): Promise<number> {
+function diffSnapshots(prev: SnapshotShape, next: SnapshotShape) {
   const rows: Array<{ field: string; oldValue: string | null; newValue: string | null }> = [];
 
   const push = (field: string, oldValue: string | null, newValue: string | null) => {
@@ -278,7 +259,7 @@ async function recordChanges(
     rows.push({ field, oldValue, newValue });
   };
 
-  push('rating', prev.rating, next.rating);
+  push('rating', prev.rating == null ? null : num(Number(prev.rating)), next.rating);
   push('reviewsCount', String(prev.reviewsCount ?? ''), String(next.reviewsCount ?? ''));
   push('description', prev.descriptionHash, next.descriptionHash);
 
@@ -294,19 +275,13 @@ async function recordChanges(
     push(`package.${pkg.tier}.price`, String(before.price ?? ''), String(pkg.price ?? ''));
     push(
       `package.${pkg.tier}.deliveryDays`,
-      before.deliveryDaysText ?? null,
-      pkg.deliveryDaysText ?? null
+      deliveryLabel(before.deliveryDaysText),
+      deliveryLabel(pkg.deliveryDaysText)
     );
     push(`package.${pkg.tier}.revisions`, before.revisions ?? null, pkg.revisions ?? null);
   }
 
-  if (rows.length === 0) return 0;
-
-  await db
-    .insert(changes)
-    .values(rows.map((r) => ({ gigId, snapshotId, ...r, detectedAt: new Date() })));
-
-  return rows.length;
+  return rows;
 }
 
 // ── Cache lookup ───────────────────────────────────────────────────────────
@@ -321,6 +296,7 @@ export async function findFreshGig(
   slug: string,
   cacheTtlHours: number
 ): Promise<{ id: string; snapshotAgeHours: number } | null> {
+  const db = getDb();
   const rows = await db
     .select({ id: gigs.id, updatedAt: gigs.updatedAt })
     .from(gigs)
@@ -333,12 +309,13 @@ export async function findFreshGig(
   const ageMs = Date.now() - new Date(gig.updatedAt).getTime();
   const ageHours = ageMs / (1000 * 60 * 60);
 
-  if (ageHours > cacheTtlHours) return null;
+  if (cacheTtlHours <= 0 || ageHours >= cacheTtlHours) return null;
 
   return { id: gig.id, snapshotAgeHours: ageHours };
 }
 
 export async function findGig(username: string, slug: string): Promise<string | null> {
+  const db = getDb();
   const rows = await db
     .select({ id: gigs.id })
     .from(gigs)

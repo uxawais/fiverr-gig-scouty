@@ -3,6 +3,7 @@
  * Pure function, no side effects. Handles missing data with explicit nulls.
  */
 
+import { deliveryLabel } from '../delivery';
 import {
   stripMarkdown,
   parsePrice,
@@ -138,11 +139,13 @@ function parseTitle(md: string): string {
   // "Title: Username: I will <title> for $N on fiverr.com"
   const match = md.match(/Title:\s*\w+:\s*I will\s+(.*?)\s+for\s+\$/i);
   if (match) return match[1].trim();
-  return '';
+  return md.match(/^(?:#+[ \t]+)?I will[ \t]+(.+)$/im)?.[1].trim() ?? '';
 }
 
 function parseDescription(md: string): string | null {
-  const section = extractSection(md, '## About this gig');
+  const plainText = md.split(/^About this gig[ \t]*\r?$/im)[1];
+  const section = extractSection(md, '## About this gig') ||
+    plainText?.split(/^(?:Get to know .+|Compare packages|FAQ|Related tags|Reviews)[ \t]*\r?$/im)[0];
   if (!section) return null;
 
   // Clean but preserve line breaks for display
@@ -158,11 +161,8 @@ function parseDescription(md: string): string | null {
 
 function parseCategoryPath(md: string): string[] {
   // Breadcrumb: 1. Home 2. / 3. [Graphics & Design](...) 4. / 5. [Packaging & Label Design](...)
-  const breadcrumbSection = md.match(/1\.\s+\[?\]?\(.*?\)\s*\n(?:.*\n)*?.*?source=gig.*?link\)/s);
-  if (!breadcrumbSection) return [];
-
   const categories: string[] = [];
-  const catPattern = /\[([\w\s&]+)\]\(.*?source=gig.*?link\)/g;
+  const catPattern = /\[([^\]\n]+)\]\([^()\n]*source=gig_\w*category_link\)/g;
   let match;
   while ((match = catPattern.exec(md)) !== null) {
     categories.push(match[1].trim());
@@ -326,8 +326,7 @@ function parsePackages(md: string): ParsedPackage[] {
       if (label === 'revisions') {
         packages[i].revisions = value || null;
       } else if (label === 'delivery time') {
-        // Strip an express surcharge annotation such as "1 day (+$20)".
-        packages[i].deliveryDaysText = value.replace(/\s*\(\+\$\d+\)/g, '').trim() || null;
+        packages[i].deliveryDaysText = deliveryLabel(value);
       } else if (label.includes('number of items') || label === 'items') {
         packages[i].items = value || null;
       } else if (label.includes('design concepts') || label === 'concepts') {

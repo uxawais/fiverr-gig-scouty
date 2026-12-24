@@ -6,9 +6,10 @@ import { apiPost } from '@/lib/client-api';
 import type { AnalyzeResultItem } from '@/lib/types';
 import { Badge, ErrorCard, Field } from './ui';
 import { PasteImport } from './PasteImport';
+import { SellerCatalog, type CatalogItem } from './SellerCatalog';
 
 interface LookupResult {
-  sellerId: string | null;
+  id: string | null;
   username: string;
   displayName: string | null;
   level: string | null;
@@ -16,14 +17,14 @@ interface LookupResult {
   rating: number | null;
   reviewsCount: number | null;
   memberSince: string | null;
-  gigUrls: string[];
+  gigUrls: CatalogItem[];
 }
 
 /**
  * The primary "add data" surface: paste gig URLs, look up a seller, or fall
  * back to pasting raw page content when the proxy cannot read Fiverr.
  */
-export function AnalyzePanel({ onDone }: { onDone?: () => void }) {
+export function AnalyzePanel() {
   const router = useRouter();
 
   const [urlsText, setUrlsText] = useState('');
@@ -34,6 +35,7 @@ export function AnalyzePanel({ onDone }: { onDone?: () => void }) {
   const [results, setResults] = useState<AnalyzeResultItem[] | null>(null);
   const [lookup, setLookup] = useState<LookupResult | null>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteKind, setPasteKind] = useState<'gig' | 'seller'>('gig');
   const [pasteSeed, setPasteSeed] = useState<string | undefined>();
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
 
@@ -51,6 +53,7 @@ export function AnalyzePanel({ onDone }: { onDone?: () => void }) {
     }
 
     setBusy(true);
+    setPasteKind('gig');
     setError(null);
     setResults(null);
     setProgress(
@@ -66,8 +69,7 @@ export function AnalyzePanel({ onDone }: { onDone?: () => void }) {
       });
       setResults(data.results);
       setProgress('');
-      setUrlsText('');
-      onDone?.();
+      setUrlsText(data.results.filter((item) => item.status === 'error').map((item) => item.url).join('\n'));
       router.refresh();
     } catch (e) {
       setProgress('');
@@ -88,6 +90,7 @@ export function AnalyzePanel({ onDone }: { onDone?: () => void }) {
     }
 
     setBusy(true);
+    setPasteKind('seller');
     setError(null);
     setLookup(null);
     setProgress(`Looking up @${handle}…`);
@@ -95,12 +98,11 @@ export function AnalyzePanel({ onDone }: { onDone?: () => void }) {
     try {
       const data = await apiPost<{
         seller: Omit<LookupResult, 'gigUrls'>;
-        gigUrls: string[];
+        gigUrls: CatalogItem[];
       }>('/api/sellers/lookup', { username: handle });
 
       setLookup({ ...data.seller, gigUrls: data.gigUrls });
       setProgress('');
-      onDone?.();
       router.refresh();
     } catch (e) {
       setProgress('');
@@ -150,6 +152,7 @@ export function AnalyzePanel({ onDone }: { onDone?: () => void }) {
             type="button"
             className="btn"
             onClick={() => {
+              setPasteKind('gig');
               setPasteSeed(undefined);
               setPasteOpen(true);
             }}
@@ -262,6 +265,13 @@ export function AnalyzePanel({ onDone }: { onDone?: () => void }) {
                   </span>
                 )}
                 {r.error && <span className="muted">{r.error}</span>}
+                {r.status === 'error' && r.code !== 'invalid_url' && r.code !== 'not_fiverr' && (
+                  <button type="button" onClick={() => {
+                    setPasteKind('gig');
+                    setPasteSeed(r.url);
+                    setPasteOpen(true);
+                  }}>Paste content instead</button>
+                )}
               </li>
             ))}
           </ul>
@@ -298,45 +308,17 @@ export function AnalyzePanel({ onDone }: { onDone?: () => void }) {
             <dd>{lookup.memberSince ?? <span className="muted">Not displayed on profile page</span>}</dd>
           </dl>
 
-          <p className="subtle" style={{ marginBottom: 'var(--space-sm)' }}>
-            Found {lookup.gigUrls.length} gig(s) in the catalog:
-          </p>
-          <div style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap', marginBottom: 'var(--space-md)' }}>
-            {lookup.sellerId && (
-              <a className="btn" href={`/sellers/${lookup.sellerId}`}>
-                Open seller report
-              </a>
-            )}
-            {lookup.gigUrls.length > 0 && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => runAnalyze(lookup.gigUrls, false)}
-                disabled={busy}
-              >
-                Analyze all {lookup.gigUrls.length} gigs
-              </button>
-            )}
-          </div>
-          <ul style={{ listStyle: 'none' }}>
-            {lookup.gigUrls.map((u) => (
-              <li key={u} className="mono muted" style={{ wordBreak: 'break-all' }}>
-                {u}
-              </li>
-            ))}
-          </ul>
+          {lookup.id && <a className="btn" href={`/sellers/${lookup.id}`}>Open seller report</a>}
+          <SellerCatalog gigs={lookup.gigUrls} />
         </div>
       )}
 
       {pasteOpen && (
         <PasteImport
+          initialKind={pasteKind}
           seedUrl={pasteSeed}
           onClose={() => setPasteOpen(false)}
-          onSaved={() => {
-            setPasteOpen(false);
-            onDone?.();
-            router.refresh();
-          }}
+          onSaved={() => router.refresh()}
         />
       )}
     </section>

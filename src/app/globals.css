@@ -19,9 +19,9 @@
 
   /* Text */
   --text-primary: #e6edf3;
-  --text-secondary: #8b949e;
-  --text-tertiary: #6e7681;
-  --text-on-accent: #ffffff;
+  --text-secondary: #b2bdc9;
+  --text-tertiary: #98a4b2;
+  --text-on-accent: #071b12;
 
   /* Borders */
   --border-default: #30363d;
@@ -730,6 +730,9 @@ tr:hover td {
 }
 
 .modal {
+  max-height: 90dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
   background: var(--bg-deep);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
@@ -810,7 +813,7 @@ tr:hover td {
   .page-head { gap: var(--space-md); }
 
   .gig-row {
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
   }
 
   .gig-row-actions {
@@ -839,6 +842,6 @@ tr:hover td {
   h2 { font-size: 1.25rem; }
 
   .grid-2, .grid-3 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { deliveryLabel } from '../../delivery';
 import { parseGigMarkdown } from '../gig-parser';
 
 const fixture = (name: string) =>
@@ -198,6 +199,11 @@ describe('hhpjhfddfg/luxury-custom-clothing-tags-hang-tag-neck-label-for-brands'
 // PROMPT.md section 9, test 4
 describe('margalla123/design-clothing-labels-and-hang-tags', () => {
   const gig = parseGigMarkdown(fixture('margalla123-clothing-labels.md'));
+
+  it('separates expedited delivery and keeps the surcharge when available', () => {
+    expect(gig.packages[2].deliveryDaysText).toBe('2 days standard · 1 day expedited (+$20)');
+    expect(deliveryLabel('2 days 1 day')).toBe('2 days standard · 1 day expedited');
+  });
 
   it('parses username and slug', () => {
     expect(gig.username).toBe('margalla123');

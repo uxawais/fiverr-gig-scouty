@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireSession, unauthorized, badRequest, apiError } from '@/lib/api';
-import { db } from '@/db';
+import { getDb } from '@/db';
+import { deliveryLabel } from '@/lib/delivery';
 import {
   gigs,
   sellers,
@@ -38,6 +39,7 @@ export async function GET(
     .filter(Boolean);
 
   try {
+    const db = getDb();
     const base = db
       .select({
         id: gigs.id,
@@ -48,6 +50,11 @@ export async function GET(
         reviewsCount: gigs.reviewsCount,
         description: gigs.description,
         categoryPath: gigs.categoryPath,
+        labelTypes: gigs.labelTypes,
+        starBreakdown: gigs.starBreakdown,
+        subScores: gigs.subScores,
+        media: gigs.media,
+        moreFromSeller: gigs.moreFromSeller,
         firstSeenAt: gigs.firstSeenAt,
         updatedAt: gigs.updatedAt,
         sellerName: sellers.displayName,
@@ -94,7 +101,7 @@ export async function GET(
                   badgeName: p.badgeName,
                   price: p.price === null ? null : Number(p.price),
                   priceWithFees: p.priceWithFees === null ? null : Number(p.priceWithFees),
-                  deliveryDaysText: p.deliveryDaysText,
+                  deliveryDaysText: deliveryLabel(p.deliveryDaysText),
                   revisions: p.revisions,
                   items: p.items,
                   concepts: p.concepts,
@@ -168,7 +175,7 @@ export async function GET(
 
       if (gigPackages.length === 0) {
         // Still emit one row so the gig is not silently dropped from the export.
-        lines.push([...common, '', '', '', '', '', '', '', '', '', '', g.firstSeenAt, g.updatedAt]
+        lines.push([...common, '', '', '', '', '', '', '', '', '', g.firstSeenAt, g.updatedAt]
           .map(csvCell)
           .join(','));
         continue;
@@ -182,7 +189,7 @@ export async function GET(
             p.badgeName,
             p.price,
             p.priceWithFees,
-            p.deliveryDaysText,
+            deliveryLabel(p.deliveryDaysText),
             p.revisions,
             p.items,
             p.concepts,

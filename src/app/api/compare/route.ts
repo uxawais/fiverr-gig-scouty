@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireSession, unauthorized, badRequest, apiError } from '@/lib/api';
-import { db } from '@/db';
+import { getDb } from '@/db';
+import { deliveryLabel } from '@/lib/delivery';
 import { gigs, sellers, packages as packagesTable, reviews as reviewsTable } from '@/db/schema';
 import { eq, inArray, sql } from 'drizzle-orm';
 
@@ -24,6 +25,7 @@ export async function GET(request: Request) {
   if (ids.length > 6) return badRequest('Compare at most 6 gigs at a time.');
 
   try {
+    const db = getDb();
     const gigRows = await db
       .select({
         id: gigs.id,
@@ -75,7 +77,7 @@ export async function GET(request: Request) {
             badgeName: p.badgeName,
             price: toNumber(p.price),
             priceWithFees: toNumber(p.priceWithFees),
-            deliveryDaysText: p.deliveryDaysText,
+            deliveryDaysText: deliveryLabel(p.deliveryDaysText),
             revisions: p.revisions,
             items: p.items,
             concepts: p.concepts,

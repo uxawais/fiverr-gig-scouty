@@ -22,6 +22,7 @@
  */
 
 import { stripMarkdown, parseRating, extractSection } from './utils';
+import { FetchError } from '../errors';
 
 export interface SellerGigCard {
   slug: string;
@@ -62,6 +63,15 @@ const LEVEL_ANCHOR = /^(Level\s+[123]|Top Rated Seller)$/i;
 const RATING_TOKEN = /^\*\*\d+(?:\.\d+)?\*\*\(\d+\)$/;
 
 // ── Main entry point ───────────────────────────────────────────────────────
+
+export function readSellerProfile(markdown: string, username?: string): ParsedSellerProfile {
+  const profile = parseSellerMarkdown(markdown, username);
+  if (!profile.displayName && !profile.level && !profile.bio &&
+      !profile.gigCatalog.length && profile.rating === null) {
+    throw new FetchError('truncated', 'No seller details found. Include the full seller profile.');
+  }
+  return profile;
+}
 
 export function parseSellerMarkdown(markdown: string, username?: string): ParsedSellerProfile {
   const resolvedUsername = username?.trim() || parseSellerUsername(markdown);

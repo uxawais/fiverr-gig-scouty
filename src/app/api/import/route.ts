@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireSession, unauthorized, badRequest, apiError } from '@/lib/api';
-import { upsertSeller, saveGig, logFetch } from '@/lib/store';
+import { saveGig, logFetch } from '@/lib/store';
 import type { ParsedGig, ParsedPackage, ParsedReview } from '@/lib/parser/gig-parser';
 
 export const runtime = 'nodejs';
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   const startedAt = Date.now();
 
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
     const list: unknown = Array.isArray(body) ? body : body?.gigs;
 
     if (!Array.isArray(list)) {
@@ -43,8 +43,8 @@ export async function POST(request: Request) {
 
     for (const raw of list) {
       const gig = raw as Record<string, unknown>;
-      const username = str(gig.username);
-      const slug = str(gig.slug);
+      const username = str(gig?.username);
+      const slug = str(gig?.slug);
 
       if (!username || !slug) {
         skipped.push({ url: String(gig?.url ?? '(unknown)'), reason: 'Missing username or slug.' });
@@ -52,30 +52,17 @@ export async function POST(request: Request) {
       }
 
       try {
-        await upsertSeller({
-          username,
-          displayName: str(gig.sellerName),
-          title: null,
-          level: str(gig.sellerLevel),
-          rating: toNum(gig.sellerRating),
-          reviewsCount: toInt(gig.sellerReviewsCount),
-          country: str(gig.sellerCountry),
-          memberSince: null,
-          avgResponse: null,
-          lastDelivery: null,
-          languages: [],
-          bio: null,
-          hourlyRate: null,
-          clients: [],
-          gigCatalog: [],
-        });
-
-        const result = await saveGig(toParsedGig(gig));
+        const parsed = toParsedGig({ ...gig, username, slug });
+        if (!str(gig.title) && !parsed.description && !parsed.packages.length && !parsed.reviews.length) {
+          skipped.push({ url: `https://www.fiverr.com/${username}/${slug}`, reason: 'Missing gig details.' });
+          continue;
+        }
+        const result = await saveGig(parsed);
         imported.push(result.gigId);
-      } catch (error) {
+      } catch {
         skipped.push({
           url: `https://www.fiverr.com/${username}/${slug}`,
-          reason: error instanceof Error ? error.message : 'Import failed.',
+          reason: 'Could not save this gig. Check its fields and the database connection.',
         });
       }
     }
