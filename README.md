@@ -44,7 +44,8 @@ Use Node 24 and run `npm ci`. Copy `.env.example` to `.env.local` for local setu
 
 1. In **Workers & Pages**, create a **Worker** connected to the GitHub repository. Use the root directory and Worker name `fiverr-gig-scouty`. If you rename it, update both `name` and the self-reference service in `wrangler.jsonc`.
 2. Set the build variable `NODE_VERSION` to `24`. Use `npm run build` for the build command and `npx wrangler deploy` for the deploy command. Workers Builds sets `WORKERS_CI=1`, so the build generates the OpenNext config, Worker and assets. For an explicit build command on any CI service, use `npm run build:cloudflare`.
-3. Under **Settings → Variables and Secrets** for the deployed Worker, set the runtime values below. Deploy the changes. Admin credentials are only needed by the local seed command.
+3. Under **Settings → Domains & Routes**, confirm the Worker's `workers.dev` address is enabled or add a custom domain. Use that origin for `AUTH_URL`.
+4. Under **Settings → Variables and Secrets** for the deployed Worker, set the runtime values below. Deploy the changes. Wrangler preserves dashboard variables on future deployments. Admin credentials are only needed by the local seed command.
 
 | Name | Worker setting |
 | --- | --- |

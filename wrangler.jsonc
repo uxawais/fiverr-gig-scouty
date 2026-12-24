@@ -4,6 +4,7 @@
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "keep_vars": true,
   "services": [
     { "binding": "WORKER_SELF_REFERENCE", "service": "fiverr-gig-scouty" }
   ],
