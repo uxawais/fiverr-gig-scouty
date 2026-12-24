@@ -6,7 +6,7 @@
  * whether to offer the paste-import fallback (PROMPT.md §3).
  */
 
-import type { ApiErrorBody } from './types';
+import type { AnalyzeResultItem, ApiErrorBody } from './types';
 
 export class ApiError extends Error {
   code: string;
@@ -21,6 +21,12 @@ export class ApiError extends Error {
 }
 
 async function handle<T>(response: Response): Promise<T> {
+  if (response.status === 401) {
+    throw new ApiError('Your session expired. Sign in again to continue.', 'unauthorized');
+  }
+  if (!response.headers.get('content-type')?.includes('application/json')) {
+    throw new ApiError('The server returned an unexpected response. Check the Worker deployment.');
+  }
   if (response.ok) {
     return (await response.json()) as T;
   }
@@ -67,4 +73,16 @@ export async function apiPut<T>(url: string, body: unknown): Promise<T> {
 
 export async function apiDelete<T>(url: string): Promise<T> {
   return handle<T>(await fetch(url, { method: 'DELETE', credentials: 'same-origin' }));
+}
+
+export async function analyzeGig(url: string, force = false): Promise<string> {
+  const { results } = await apiPost<{ results: AnalyzeResultItem[] }>('/api/analyze', {
+    urls: [url],
+    force,
+  });
+  const result = results[0];
+  if (!result?.gigId || result.status === 'error') {
+    throw new ApiError(result?.error ?? 'No snapshot was saved.', result?.code);
+  }
+  return result.gigId;
 }

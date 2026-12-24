@@ -3,7 +3,7 @@
  * Client components re-fetch the same shapes through the /api routes.
  */
 
-import { db } from '@/db';
+import { getDb } from '@/db';
 import {
   gigs,
   sellers,
@@ -50,6 +50,7 @@ export function gigUrl(username: string, slug: string): string {
  * correlated subqueries per request.
  */
 export async function listGigsForLibrary(): Promise<GigListItem[]> {
+  const db = getDb();
   const latest = db
     .select({
       gigId: snapshots.gigId,
@@ -127,6 +128,7 @@ export async function listGigsForLibrary(): Promise<GigListItem[]> {
 }
 
 export async function listSellersForLibrary(): Promise<SellerListItem[]> {
+  const db = getDb();
   const counts = db
     .select({
       sellerId: gigs.sellerId,
@@ -168,6 +170,7 @@ export async function listSellersForLibrary(): Promise<SellerListItem[]> {
 // ── Detail views ───────────────────────────────────────────────────────────
 
 export async function getGigDetail(id: string): Promise<GigDetail | null> {
+  const db = getDb();
   const rows = await db
     .select({
       id: gigs.id,
@@ -262,6 +265,7 @@ export async function getGigDetail(id: string): Promise<GigDetail | null> {
 }
 
 export async function getSellerDetail(id: string): Promise<SellerDetail | null> {
+  const db = getDb();
   const rows = await db.select().from(sellers).where(eq(sellers.id, id)).limit(1);
   const seller = rows[0];
   if (!seller) return null;

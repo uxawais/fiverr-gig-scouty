@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server';
 import { requireSession, unauthorized, badRequest, apiError } from '@/lib/api';
 import { parseGigMarkdown } from '@/lib/parser/gig-parser';
-import { parseSellerMarkdown } from '@/lib/parser/seller-parser';
+import { readSellerProfile } from '@/lib/parser/seller-parser';
 import { normalizeFiverrUrl, parseFiverrTarget } from '@/lib/jina';
 import { saveGig, upsertSeller, logFetch } from '@/lib/store';
-import type { ParsedSellerProfile } from '@/lib/parser/seller-parser';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -49,7 +48,7 @@ export async function POST(request: Request) {
 
   try {
     if (kind === 'seller') {
-      const profile = parseSellerMarkdown(rawText, username ?? undefined);
+      const profile = readSellerProfile(rawText, username ?? undefined);
       const resolved = profile.username || username;
       if (!resolved) {
         return badRequest('Could not identify the seller — include the profile URL.');
@@ -89,25 +88,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const sellerProfile: ParsedSellerProfile = {
-      username: finalUsername,
-      displayName: parsed.seller.displayName,
-      title: parsed.seller.title,
-      level: parsed.seller.level,
-      rating: parsed.seller.rating,
-      reviewsCount: parsed.seller.reviewsCount,
-      country: parsed.seller.country,
-      memberSince: parsed.seller.memberSince,
-      avgResponse: parsed.seller.avgResponse,
-      lastDelivery: parsed.seller.lastDelivery,
-      languages: parsed.seller.languages ?? [],
-      bio: parsed.seller.bio,
-      hourlyRate: parsed.seller.hourlyRate,
-      clients: parsed.seller.clients ?? [],
-      gigCatalog: [],
-    };
-    await upsertSeller(sellerProfile);
-
+    if (!parsed.description && !parsed.packages.length && !parsed.reviews.length) {
+      return badRequest('No gig details found. Include the About this gig section or the full reader Markdown.');
+    }
+    if (urlInput && (!username || !slug)) {
+      return badRequest('Include the complete gig URL with both the username and gig name.');
+    }
     const saved = await saveGig({ ...parsed, username: finalUsername, slug: finalSlug });
 
     await logFetch({

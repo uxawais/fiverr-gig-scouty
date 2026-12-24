@@ -28,10 +28,10 @@ export function apiError(error: unknown) {
     );
   }
 
-  console.error('[api] unhandled error:', error);
+  console.error('[api] request failed', error instanceof Error ? error.name : 'unknown');
   return NextResponse.json(
     {
-      error: error instanceof Error ? error.message : 'Unexpected server error.',
+      error: 'Request failed. Check the database connection and /api/health.',
       code: 'unknown',
     },
     { status: 500 }

@@ -11,20 +11,22 @@ import { Field } from './ui';
  */
 export function PasteImport({
   seedUrl,
+  initialKind = 'gig',
   onClose,
   onSaved,
 }: {
   seedUrl?: string;
+  initialKind?: 'gig' | 'seller';
   onClose: () => void;
   onSaved?: () => void;
 }) {
   const [url, setUrl] = useState(seedUrl ?? '');
-  const [kind, setKind] = useState<'gig' | 'seller'>('gig');
+  const [kind, setKind] = useState(initialKind);
   const [rawText, setRawText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedUrl, setSavedUrl] = useState<string | null>(null);
-  const [gigId, setGigId] = useState<string | null>(null);
+  const [reportUrl, setReportUrl] = useState<string | null>(null);
 
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -46,14 +48,14 @@ export function PasteImport({
         kind: 'gig' | 'seller';
         gigId?: string;
         url?: string;
-        seller?: { username: string };
-        gigUrls?: string[];
+        seller?: { username: string; id: string };
       }>('/api/parse-paste', { rawText, url: url || undefined, kind });
 
       if (data.kind === 'gig' && data.gigId) {
-        setGigId(data.gigId);
+        setReportUrl(`/gigs/${data.gigId}`);
         setSavedUrl(data.url ?? null);
       } else if (data.kind === 'seller' && data.seller) {
+        setReportUrl(`/sellers/${data.seller.id}`);
         setSavedUrl(`https://www.fiverr.com/${data.seller.username}`);
       }
       setRawText('');
@@ -99,8 +101,8 @@ export function PasteImport({
               {savedUrl}
             </p>
             <div style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap' }}>
-              {gigId && (
-                <a className="btn btn-primary" href={`/gigs/${gigId}`}>
+              {reportUrl && (
+                <a className="btn btn-primary" href={reportUrl}>
                   Open report
                 </a>
               )}
@@ -117,7 +119,7 @@ export function PasteImport({
               runs on the server; nothing is fetched from Fiverr.
             </p>
 
-            <Field label="Page URL (optional but recommended)" htmlFor="paste-url">
+            <Field label="Page URL (required for plain text without a URL)" htmlFor="paste-url">
               <input
                 id="paste-url"
                 value={url}

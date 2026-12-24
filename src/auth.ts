@@ -1,10 +1,8 @@
 import NextAuth from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
-import bcrypt from 'bcryptjs';
-import { db } from '@/db';
+import { getDb } from '@/db';
 import { users } from '@/db/schema';
-import { eq } from 'drizzle-orm';
-import { authConfig } from './auth.config';
+import { and, eq, sql } from 'drizzle-orm';
 
 export const {
   handlers,
@@ -12,7 +10,8 @@ export const {
   signIn,
   signOut,
 } = NextAuth({
-  ...authConfig,
+  pages: { signIn: '/login' },
+  session: { strategy: 'jwt' },
   providers: [
     Credentials({
       credentials: {
@@ -20,22 +19,21 @@ export const {
         password: { label: 'Password', type: 'password' },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) return null;
-
-        const email = credentials.email as string;
-        const password = credentials.password as string;
-
-        const result = await db.select().from(users).where(eq(users.email, email));
-        const user = result[0];
-        if (!user) return null;
-
-        const isValid = await bcrypt.compare(password, user.passwordHash);
-        if (!isValid) return null;
-
-        return {
-          id: user.id,
-          email: user.email,
-        };
+        const { email, password } = credentials;
+        if (typeof email !== 'string' || typeof password !== 'string' || !password) return null;
+        // pgcrypto checks the seeded bcrypt hash outside the Worker's CPU budget.
+        // Bind the password as a query parameter and keep DB errors out of Auth.js logs.
+        try {
+          const [user] = await getDb().select({ id: users.id, email: users.email })
+            .from(users)
+            .where(and(
+              eq(users.email, email.trim()),
+              eq(users.passwordHash, sql`crypt(${password}, ${users.passwordHash})`),
+            ));
+          return user ?? null;
+        } catch {
+          throw new Error('Unable to verify credentials. Check /api/health.');
+        }
       },
     }),
   ],

@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { requireSession, unauthorized, badRequest, apiError } from '@/lib/api';
 import { fetchFiverrPage, sellerProfileUrl } from '@/lib/jina';
-import { parseSellerMarkdown } from '@/lib/parser/seller-parser';
+import { readSellerProfile } from '@/lib/parser/seller-parser';
 import { upsertSeller, logFetch } from '@/lib/store';
-import { errorToCode } from '@/lib/errors';
+import { FetchError } from '@/lib/errors';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
 
   try {
     const { markdown } = await fetchFiverrPage(url);
-    const profile = parseSellerMarkdown(markdown, username);
+    const profile = readSellerProfile(markdown, username);
     const sellerId = await upsertSeller(profile);
 
     await logFetch({
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
       })),
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lookup failed.';
+    const message = error instanceof FetchError ? error.message : 'Lookup failed.';
     await logFetch({
       targetType: 'seller',
       target: url,

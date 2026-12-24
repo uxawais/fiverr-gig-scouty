@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireSession, unauthorized, notFound, apiError } from '@/lib/api';
-import { db } from '@/db';
+import { getDb } from '@/db';
 import { sellers, gigs, reviews as reviewsTable } from '@/db/schema';
 import { eq, desc, inArray } from 'drizzle-orm';
 
@@ -21,6 +21,7 @@ export async function GET(
   const { id } = await params;
 
   try {
+    const db = getDb();
     const sellerRows = await db.select().from(sellers).where(eq(sellers.id, id)).limit(1);
     const seller = sellerRows[0];
     if (!seller) return notFound('Seller not found.');

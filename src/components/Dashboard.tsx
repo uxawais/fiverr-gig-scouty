@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { RefreshGig } from './RefreshGig';
 import type { GigListItem, SellerListItem } from '@/lib/types';
 import { Badge, CacheBadge, EmptyState, Field, Rating } from './ui';
 import { AnalyzePanel } from './AnalyzePanel';
@@ -17,7 +17,7 @@ function formatRange(min: number | null, max: number | null): string {
  * cache-age badges, force refresh and multi-select for comparison/export.
  */
 export function Dashboard({
-  initialGigs,
+  initialGigs: gigs,
   initialSellers,
   cacheTtlHours,
 }: {
@@ -25,16 +25,12 @@ export function Dashboard({
   initialSellers: SellerListItem[];
   cacheTtlHours: number;
 }) {
-  const router = useRouter();
-
-  const [gigs, setGigs] = useState(initialGigs);
   const [query, setQuery] = useState('');
   const [tagFilter, setTagFilter] = useState('');
   const [countryFilter, setCountryFilter] = useState('');
   const [minRating, setMinRating] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [refreshing, setRefreshing] = useState<string | null>(null);
 
   const allTags = useMemo(
     () => Array.from(new Set(gigs.flatMap((g) => g.tags))).sort(),
@@ -75,34 +71,6 @@ export function Dashboard({
     });
   }
 
-  async function forceRefresh(gig: GigListItem) {
-    setRefreshing(gig.id);
-    try {
-      const res = await fetch('/api/analyze', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ urls: [gig.url], force: true }),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        window.alert(
-          `Refresh failed: ${body?.error ?? res.status}${
-            body?.code ? ` (${body.code})` : ''
-          }\n\nYou can paste the page content instead if Fiverr keeps failing.`
-        );
-      }
-      router.refresh();
-      const fresh = await fetch('/api/gigs', { credentials: 'same-origin' });
-      if (fresh.ok) {
-        const data = (await fresh.json()) as { gigs: GigListItem[] };
-        setGigs(data.gigs);
-      }
-    } finally {
-      setRefreshing(null);
-    }
-  }
-
   function exportUrl(format: 'csv' | 'json'): string {
     const ids = Array.from(selected);
     return ids.length > 0
@@ -133,16 +101,15 @@ export function Dashboard({
           </a>
           <a
             className="btn"
-            href={selected.size >= 2 ? `/compare?ids=${Array.from(selected).join(',')}` : '#'}
-            aria-disabled={selected.size < 2}
-            style={selected.size < 2 ? { opacity: 0.5, pointerEvents: 'none' } : undefined}
+            href={selected.size >= 2 && selected.size <= 6 ? `/compare?ids=${Array.from(selected).join(',')}` : undefined}
+            aria-disabled={selected.size < 2 || selected.size > 6}
           >
-            Compare {selected.size > 0 ? `(${selected.size})` : ''}
+            {selected.size > 6 ? 'Select up to 6 to compare' : `Compare (${selected.size})`}
           </a>
         </div>
       </div>
 
-      <AnalyzePanel onDone={() => router.refresh()} />
+      <AnalyzePanel />
 
       {initialSellers.length > 0 && (
         <section className="section" aria-labelledby="sellers-heading">
@@ -336,14 +303,7 @@ export function Dashboard({
                     </div>
 
                     <div className="gig-row-actions no-print" style={{ display: 'flex', gap: 'var(--space-sm)' }}>
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={() => forceRefresh(gig)}
-                        disabled={refreshing === gig.id}
-                      >
-                        {refreshing === gig.id ? 'Refreshing…' : 'Force refresh'}
-                      </button>
+                      <RefreshGig url={gig.url} />
                       <a className="btn" href={`/gigs/${gig.id}`}>
                         Open
                       </a>

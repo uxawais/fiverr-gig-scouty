@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireSession, unauthorized, notFound, apiError } from '@/lib/api';
-import { db } from '@/db';
+import { getDb } from '@/db';
 import {
   gigs,
   sellers,
@@ -26,6 +26,7 @@ export async function GET(
   const { id } = await params;
 
   try {
+    const db = getDb();
     const gigRows = await db
       .select()
       .from(gigs)

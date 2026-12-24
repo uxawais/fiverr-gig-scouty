@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import type { GigListItem } from '@/lib/types';
 import { Badge, Rating } from './ui';
 import { apiGet } from '@/lib/client-api';
@@ -44,7 +44,6 @@ export function CompareView({
   initialIds: string[];
 }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
 
   const [selectedIds, setSelectedIds] = useState<string[]>(initialIds);
   const [comparedGigs, setComparedGigs] = useState<ComparedGig[]>([]);
@@ -52,9 +51,12 @@ export function CompareView({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     async function loadComparison() {
       if (selectedIds.length === 0) {
         setComparedGigs([]);
+        setLoading(false);
+        setError(null);
         return;
       }
 
@@ -64,15 +66,16 @@ export function CompareView({
         const data = await apiGet<{ gigs: ComparedGig[] }>(
           `/api/compare?ids=${encodeURIComponent(selectedIds.join(','))}`
         );
-        setComparedGigs(data.gigs);
+        if (active) setComparedGigs(data.gigs);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load comparison data.');
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load comparison data.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
     loadComparison();
+    return () => { active = false; };
   }, [selectedIds]);
 
   function addGig(id: string) {

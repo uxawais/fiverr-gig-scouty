@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { FetchLogEntry } from '@/lib/types';
+import type { rateLimitState } from '@/lib/rate-limit';
 import { Badge, Field } from './ui';
 import { PasteImport } from './PasteImport';
 import { apiGet, apiPost, apiPut } from '@/lib/client-api';
@@ -13,17 +14,12 @@ interface SettingsData {
   cacheTtlHours: number;
 }
 
-interface RateLimitData {
-  capacity: number;
-  tokens: number;
-  staggerMs: number;
-  minIntervalMs: number;
-}
-
 export function SettingsView({
   initialSettings,
+  rateLimit,
 }: {
   initialSettings: SettingsData;
+  rateLimit: ReturnType<typeof rateLimitState>;
 }) {
   const router = useRouter();
 
@@ -35,12 +31,11 @@ export function SettingsView({
   const [settingsSaved, setSettingsSaved] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
 
-  // Rate limit state
-  const [rateLimit, setRateLimit] = useState<RateLimitData | null>(null);
-
   // Fetch log state
   const [fetchLogs, setFetchLogs] = useState<FetchLogEntry[]>([]);
-  const [loadingLogs, setLoadingLogs] = useState(false);
+  const [loadingLogs, setLoadingLogs] = useState(true);
+  const [logError, setLogError] = useState(false);
+  const [logVersion, setLogVersion] = useState(0);
 
   // Import state
   const [importJson, setImportJson] = useState('');
@@ -51,31 +46,20 @@ export function SettingsView({
   // Paste modal state
   const [pasteOpen, setPasteOpen] = useState(false);
 
-  async function loadLogs() {
+  function loadLogs() {
     setLoadingLogs(true);
-    try {
-      const data = await apiGet<{ entries: FetchLogEntry[] }>('/api/fetch-log?limit=50');
-      setFetchLogs(data.entries);
-    } catch {
-      // ignore
-    } finally {
-      setLoadingLogs(false);
-    }
-  }
-
-  async function loadSettings() {
-    try {
-      const data = await apiGet<{ settings: SettingsData; rateLimit: RateLimitData }>('/api/settings');
-      setRateLimit(data.rateLimit);
-    } catch {
-      // ignore
-    }
+    setLogError(false);
+    setLogVersion((version) => version + 1);
   }
 
   useEffect(() => {
-    loadSettings();
-    loadLogs();
-  }, []);
+    let active = true;
+    apiGet<{ entries: FetchLogEntry[] }>('/api/fetch-log?limit=50')
+      .then(({ entries }) => { if (active) setFetchLogs(entries); })
+      .catch(() => { if (active) setLogError(true); })
+      .finally(() => { if (active) setLoadingLogs(false); });
+    return () => { active = false; };
+  }, [logVersion]);
 
   async function handleSaveSettings(e: React.FormEvent) {
     e.preventDefault();
@@ -85,15 +69,16 @@ export function SettingsView({
 
     try {
       const payload: Record<string, unknown> = {
-        staggerMs: Number(stagger) || 4000,
-        cacheTtlHours: Number(ttl) || 24,
+        staggerMs: Number(stagger),
+        cacheTtlHours: Number(ttl),
       };
       // If user typed a new key or cleared it
       if (apiKey !== initialSettings.jinaApiKey) {
         payload.jinaApiKey = apiKey;
       }
 
-      await apiPut('/api/settings', payload);
+      const { settings } = await apiPut<{ settings: SettingsData }>('/api/settings', payload);
+      setApiKey(settings.jinaApiKey ?? '');
       setSettingsSaved(true);
       setTimeout(() => setSettingsSaved(false), 3000);
       router.refresh();
@@ -126,7 +111,7 @@ export function SettingsView({
       }>('/api/import', parsed);
 
       setImportResult(res);
-      setImportJson('');
+      if (!res.skipped.length) setImportJson('');
       loadLogs();
       router.refresh();
     } catch (err) {
@@ -178,7 +163,7 @@ export function SettingsView({
             <Field
               label="Jina Reader API Key (Optional)"
               htmlFor="jina-key"
-              hint="Free tier allows ~20 req/min without key. Adding your key increases limits."
+              hint="Clear the saved key to use the Worker’s JINA_API_KEY if configured."
             >
               <input
                 id="jina-key"
@@ -199,9 +184,8 @@ export function SettingsView({
                 <input
                   id="stagger"
                   type="number"
-                  min={1000}
-                  max={30000}
-                  step={500}
+                  min={0}
+                  max={60000}
                   value={stagger}
                   onChange={(e) => setStagger(e.target.value)}
                   required
@@ -216,8 +200,8 @@ export function SettingsView({
                 <input
                   id="ttl"
                   type="number"
-                  min={1}
-                  max={720}
+                  min={0}
+                  max={8760}
                   value={ttl}
                   onChange={(e) => setTtl(e.target.value)}
                   required
@@ -244,10 +228,10 @@ export function SettingsView({
 
           {rateLimit && (
             <div style={{ marginTop: 'var(--space-lg)', paddingTop: 'var(--space-md)', borderTop: '1px solid var(--border-muted)' }}>
-              <strong style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>Live Token Bucket</strong>
+              <strong style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>Reader capacity at page load</strong>
               <div style={{ display: 'flex', gap: 'var(--space-md)', marginTop: 'var(--space-xs)', fontSize: '0.8125rem' }}>
-                <span className="mono">Tokens: {rateLimit.tokens.toFixed(1)} / {rateLimit.capacity}</span>
-                <span className="mono">Stagger: {rateLimit.staggerMs}ms</span>
+                <span className="mono">{rateLimit.available} / {rateLimit.maxPerMinute} requests available</span>
+                <span className="mono">Refill in {rateLimit.secondsUntilRefill}s</span>
               </div>
             </div>
           )}
@@ -257,7 +241,7 @@ export function SettingsView({
         <div className="card">
           <h2 className="panel-title">Library Backup & Restore</h2>
           <p className="subtle" style={{ marginBottom: 'var(--space-md)' }}>
-            Export your entire collection or import a previously exported JSON backup file with zero network calls.
+            Export current gig reports or restore them as new snapshots. History and settings are excluded.
           </p>
 
           <div style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap', marginBottom: 'var(--space-lg)' }}>
@@ -304,9 +288,9 @@ export function SettingsView({
             )}
 
             {importResult && (
-              <div className="card" style={{ marginBottom: 'var(--space-md)', borderColor: 'var(--accent-green)', padding: 'var(--space-md)' }}>
-                <strong style={{ color: 'var(--accent-green)' }}>
-                  ✓ Successfully imported {importResult.imported} gig(s).
+              <div className="card" role="status" style={{ marginBottom: 'var(--space-md)', padding: 'var(--space-md)' }}>
+                <strong>
+                  {importResult.imported ? `Imported ${importResult.imported} gig(s).` : 'No gigs imported.'}
                 </strong>
                 {importResult.skipped.length > 0 && (
                   <div style={{ marginTop: 'var(--space-xs)', fontSize: '0.8125rem' }}>
@@ -345,7 +329,11 @@ export function SettingsView({
           Audit trail of all data ingestion events. Verified source provenance (proxy vs paste vs cache).
         </p>
 
-        {fetchLogs.length === 0 ? (
+        {logError ? (
+          <p role="alert">Unable to load activity. Try refreshing the log.</p>
+        ) : loadingLogs ? (
+          <p role="status">Loading activity…</p>
+        ) : fetchLogs.length === 0 ? (
           <div className="card empty-state">
             <p className="subtle">No fetch events recorded yet.</p>
           </div>

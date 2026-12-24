@@ -7,10 +7,9 @@ import {
   gigUrl,
 } from '@/lib/jina';
 import { parseGigMarkdown } from '@/lib/parser/gig-parser';
-import type { ParsedSellerProfile } from '@/lib/parser/seller-parser';
-import { saveGig, upsertSeller, findFreshGig, logFetch } from '@/lib/store';
+import { saveGig, findFreshGig, logFetch } from '@/lib/store';
 import { getSettings } from '@/lib/settings';
-import { errorToCode } from '@/lib/errors';
+import { errorToCode, FetchError } from '@/lib/errors';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -51,7 +50,12 @@ export async function POST(request: Request) {
   }
 
   const force = body.force === true;
-  const { cacheTtlHours } = await getSettings();
+  let cacheTtlHours: number;
+  try {
+    ({ cacheTtlHours } = await getSettings());
+  } catch (error) {
+    return apiError(error);
+  }
 
   const results: AnalyzeItem[] = [];
   const seen = new Set<string>();
@@ -110,8 +114,7 @@ export async function POST(request: Request) {
           continue;
         }
       } catch (error) {
-        console.error('[analyze] cache lookup failed:', error);
-        // Fall through to a live fetch.
+        return apiError(error);
       }
     }
 
@@ -121,29 +124,10 @@ export async function POST(request: Request) {
       const { markdown } = await fetchFiverrPage(gigUrl(username, slug));
       const parsed = parseGigMarkdown(markdown);
 
-      if (!parsed.username || !parsed.slug) {
-        throw new Error('Could not identify the gig in the page content.');
+      if (parsed.username.toLowerCase() !== username.toLowerCase() || parsed.slug !== slug ||
+          (!parsed.description && !parsed.packages.length && !parsed.reviews.length)) {
+        throw new FetchError('truncated', 'The reader did not return details for this gig.');
       }
-
-      // Keep the seller record in sync with what the gig page shows.
-      const sellerProfile: ParsedSellerProfile = {
-        username: parsed.username,
-        displayName: parsed.seller.displayName,
-        title: parsed.seller.title,
-        level: parsed.seller.level,
-        rating: parsed.seller.rating,
-        reviewsCount: parsed.seller.reviewsCount,
-        country: parsed.seller.country,
-        memberSince: parsed.seller.memberSince,
-        avgResponse: parsed.seller.avgResponse,
-        lastDelivery: parsed.seller.lastDelivery,
-        languages: parsed.seller.languages ?? [],
-        bio: parsed.seller.bio,
-        hourlyRate: parsed.seller.hourlyRate,
-        clients: parsed.seller.clients ?? [],
-        gigCatalog: [],
-      };
-      await upsertSeller(sellerProfile);
 
       const saved = await saveGig(parsed);
 
@@ -163,7 +147,7 @@ export async function POST(request: Request) {
         isFirstSnapshot: saved.isFirstSnapshot,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Fetch failed.';
+      const message = error instanceof FetchError ? error.message : 'Could not save the gig. Check /api/health.';
       await logFetch({
         targetType: 'gig',
         target: gigUrl(username, slug),

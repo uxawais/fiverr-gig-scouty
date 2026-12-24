@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireSession, unauthorized, apiError } from '@/lib/api';
-import { db } from '@/db';
+import { requireSession, unauthorized, apiError, badRequest } from '@/lib/api';
+import { getDb } from '@/db';
 import { gigs, sellers } from '@/db/schema';
 import { inArray } from 'drizzle-orm';
 import { listGigsForLibrary } from '@/lib/queries';
@@ -34,12 +34,17 @@ export async function DELETE(request: Request) {
   if (!(await requireSession())) return unauthorized();
 
   try {
+    const db = getDb();
     const url = new URL(request.url);
     const includeSellers = url.searchParams.get('includeSellers') === '1';
     const onlyIds = (url.searchParams.get('ids') ?? '')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
+
+    if (url.searchParams.has('ids') && !onlyIds.length) {
+      return badRequest('Select at least one gig to delete.');
+    }
 
     const removed =
       onlyIds.length > 0

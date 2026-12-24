@@ -1,6 +1,6 @@
-import { db } from '@/db';
+import { getDb } from '@/db';
 import { settings } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 
 export interface AppSettings {
   jinaApiKey: string;
@@ -16,32 +16,13 @@ export const SETTING_DEFAULTS: AppSettings = {
 
 const MASK_PREFIX = '****';
 
-/**
- * Read a single setting, falling back to the built-in default.
- * Database errors are swallowed so a missing table never blocks the UI.
- */
-export async function getSetting(key: keyof AppSettings): Promise<string> {
-  try {
-    const rows = await db.select().from(settings).where(eq(settings.key, key));
-    const row = rows[0];
-    if (row?.value != null) return row.value;
-  } catch {
-    /* fall through to default */
-  }
-  return String(SETTING_DEFAULTS[key]);
-}
-
 export async function getSettings(): Promise<AppSettings> {
-  const [jinaApiKey, staggerMs, cacheTtlHours] = await Promise.all([
-    getSetting('jinaApiKey'),
-    getSetting('staggerMs'),
-    getSetting('cacheTtlHours'),
-  ]);
-
+  const rows = await getDb().select().from(settings);
+  const values = new Map(rows.map(({ key, value }) => [key, value]));
   return {
-    jinaApiKey,
-    staggerMs: clampInt(staggerMs, 0, 60_000, SETTING_DEFAULTS.staggerMs),
-    cacheTtlHours: clampInt(cacheTtlHours, 0, 24 * 365, SETTING_DEFAULTS.cacheTtlHours),
+    jinaApiKey: values.get('jinaApiKey') || process.env.JINA_API_KEY?.trim() || '',
+    staggerMs: clampInt(values.get('staggerMs') ?? '', 0, 60_000, SETTING_DEFAULTS.staggerMs),
+    cacheTtlHours: clampInt(values.get('cacheTtlHours') ?? '', 0, 24 * 365, SETTING_DEFAULTS.cacheTtlHours),
   };
 }
 
@@ -80,7 +61,7 @@ export async function updateSettings(
 
   if (typeof patch.jinaApiKey === 'string') {
     const value = patch.jinaApiKey.trim();
-    if (value && !value.startsWith(MASK_PREFIX)) {
+    if (!value.startsWith(MASK_PREFIX)) {
       entries.push(['jinaApiKey', value]);
     }
   }
@@ -93,11 +74,10 @@ export async function updateSettings(
     entries.push(['cacheTtlHours', String(n)]);
   }
 
-  for (const [key, value] of entries) {
-    await db
-      .insert(settings)
-      .values({ key, value })
-      .onConflictDoUpdate({ target: settings.key, set: { value } });
+  if (entries.length) {
+    await getDb().insert(settings)
+      .values(entries.map(([key, value]) => ({ key, value })))
+      .onConflictDoUpdate({ target: settings.key, set: { value: sql`excluded.value` } });
   }
 }
 
