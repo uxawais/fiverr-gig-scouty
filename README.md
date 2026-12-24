@@ -43,7 +43,7 @@ Use Node 24 and run `npm ci`. Copy `.env.example` to `.env.local` for local setu
 ### Publish the Worker
 
 1. In **Workers & Pages**, create a **Worker** connected to the GitHub repository. Use the root directory and Worker name `fiverr-gig-scouty`. If you rename it, update both `name` and the self-reference service in `wrangler.jsonc`.
-2. Set the build variable `NODE_VERSION` to `24`. Use `npm run build:cloudflare` for the build command and `npx opennextjs-cloudflare deploy` for the deploy command. Wrangler packages the Worker and assets together.
+2. Set the build variable `NODE_VERSION` to `24`. Use `npm run build` for the build command and `npx wrangler deploy` for the deploy command. Workers Builds sets `WORKERS_CI=1`, so the build generates the OpenNext config, Worker and assets. For an explicit build command on any CI service, use `npm run build:cloudflare`.
 3. Under **Settings → Variables and Secrets** for the deployed Worker, set the runtime values below. Deploy the changes. Admin credentials are only needed by the local seed command.
 
 | Name | Worker setting |
@@ -54,6 +54,8 @@ Use Node 24 and run `npm ci`. Copy `.env.example` to `.env.local` for local setu
 | `JINA_API_KEY` | Optional secret for Jina Reader. A key saved in Settings takes precedence. |
 
 For CLI deployments, run `npx wrangler login` and `npm run deploy:cloudflare`. Configure the same runtime values in the dashboard. Check the plan's CPU and subrequest limits if Cloudflare reports error 1102 or large imports fail. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
+
+If deployment reports “Could not find compiled Open Next config,” check the branch and commit shown at the start of the build log. Deploy a commit that includes the Workers build scripts and confirm the log says `OpenNext build complete` before the deploy step.
 
 ### Verify the deployment
 
