@@ -91,7 +91,9 @@ export async function POST(request: Request) {
         url: normalized,
         status: 'error',
         code: 'invalid_url',
-        error: 'That looks like a seller profile, not a gig. Use Seller lookup instead.',
+        error: username
+          ? 'That is a seller profile link, not a gig link. Paste it in the Seller field and select Find seller.'
+          : 'Paste a full Fiverr gig link (seller/gig-name).',
       });
       continue;
     }

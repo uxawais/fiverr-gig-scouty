@@ -143,7 +143,7 @@ export function AnalyzePanel() {
           event.preventDefault();
           if (!busy) void runAnalyze(parseUrls(), force);
         }}>
-          <Field label="Gig links" htmlFor="urls" hint="Paste one Fiverr link per line.">
+          <Field label="Gig links" htmlFor="urls" hint="Paste a full gig link (seller/gig-name) per line. For profile links, use Seller.">
             <textarea
               id="urls"
               rows={2}
