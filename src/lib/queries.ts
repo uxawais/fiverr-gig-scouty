@@ -99,11 +99,24 @@ export async function listGigsForLibrary(): Promise<GigListItem[]> {
       .where(inArray(packagesTable.gigId, ids)),
   ]);
 
+  const tagsByGig = new Map<string, string[]>();
+  for (const { gigId, tag } of tagRows) {
+    const gigTags = tagsByGig.get(gigId) ?? [];
+    gigTags.push(tag);
+    tagsByGig.set(gigId, gigTags);
+  }
+
+  const pricesByGig = new Map<string, number[]>();
+  for (const { gigId, price } of pkgRows) {
+    const parsed = toNum(price);
+    if (parsed === null) continue;
+    const gigPrices = pricesByGig.get(gigId) ?? [];
+    gigPrices.push(parsed);
+    pricesByGig.set(gigId, gigPrices);
+  }
+
   return rows.map((r) => {
-    const prices = pkgRows
-      .filter((p) => p.gigId === r.id)
-      .map((p) => toNum(p.price))
-      .filter((p): p is number => p !== null);
+    const prices = pricesByGig.get(r.id) ?? [];
 
     return {
       id: r.id,
@@ -120,7 +133,7 @@ export async function listGigsForLibrary(): Promise<GigListItem[]> {
       firstSeenAt: new Date(r.firstSeenAt).toISOString(),
       snapshotCount: r.snapshotCount ?? 0,
       ageHours: ageHours(r.snapshotTakenAt ?? r.updatedAt),
-      tags: tagRows.filter((t) => t.gigId === r.id).map((t) => t.tag),
+      tags: tagsByGig.get(r.id) ?? [],
       minPrice: prices.length > 0 ? Math.min(...prices) : null,
       maxPrice: prices.length > 0 ? Math.max(...prices) : null,
       url: gigUrl(r.username, r.slug),
