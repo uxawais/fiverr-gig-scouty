@@ -7,7 +7,9 @@
  *  - Every interactive control is a native button / a / input.
  */
 
-import type { ReactNode } from 'react';
+import { cloneElement, isValidElement, type ReactNode } from 'react';
+import Link from 'next/link';
+import { ScoutIcon } from './ScoutIcon';
 
 // ── Rating ─────────────────────────────────────────────────────────────────
 
@@ -128,6 +130,7 @@ export function EmptyState({
 }) {
   return (
     <div className="empty-state">
+      <span className="empty-icon"><ScoutIcon name="library" /></span>
       <h3>{title}</h3>
       {children && <div className="subtle">{children}</div>}
     </div>
@@ -136,7 +139,7 @@ export function EmptyState({
 
 /**
  * Error card. When `onPasteFallback` is supplied the card shows the
- * "Paste content instead" action required by PROMPT.md §3.
+ * "Paste page text" action required by PROMPT.md §3.
  */
 export function ErrorCard({
   message,
@@ -155,8 +158,7 @@ export function ErrorCard({
       {code && <div className="muted mono">code: {code}</div>}
       {onPasteFallback && (
         <p className="subtle" style={{ marginTop: 'var(--space-md)' }}>
-          Fiverr did not return a usable page through the reader proxy. You can
-          still add this gig by pasting the page content yourself.
+          You can still add it by pasting the Fiverr page text.
           <br />
           <button
             type="button"
@@ -164,7 +166,7 @@ export function ErrorCard({
             style={{ marginTop: 'var(--space-sm)' }}
             onClick={onPasteFallback}
           >
-            Paste content instead
+            Paste page text
           </button>
         </p>
       )}
@@ -185,12 +187,28 @@ export function Field({
   children: ReactNode;
   htmlFor?: string;
 }) {
+  const hintId = hint && htmlFor ? `${htmlFor}-hint` : undefined;
+  const control = hintId && isValidElement<{ 'aria-describedby'?: string }>(children)
+    ? cloneElement(children, { 'aria-describedby': [children.props['aria-describedby'], hintId].filter(Boolean).join(' ') })
+    : children;
   return (
     <div className="field">
       <label htmlFor={htmlFor}>{label}</label>
-      {children}
-      {hint && <span className="field-hint">{hint}</span>}
+      {control}
+      {hint && <span className="field-hint" id={hintId}>{hint}</span>}
     </div>
+  );
+}
+
+export function LibraryBack() {
+  return <Link href="/" className="breadcrumb no-print"><ScoutIcon name="back" /> Library</Link>;
+}
+
+export function ReportNavigation({ sections }: { sections: ReadonlyArray<readonly [string, string]> }) {
+  return (
+    <nav className="detail-nav no-print" aria-label="On this page">
+      {sections.map(([id, title]) => <a key={id} href={`#${id}`}>{title}</a>)}
+    </nav>
   );
 }
 

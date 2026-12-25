@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { GigListItem } from '@/lib/types';
-import { Badge, Rating } from './ui';
+import { Badge, Field, Rating } from './ui';
 import { apiGet } from '@/lib/client-api';
 
 interface ComparedPackage {
@@ -79,11 +79,7 @@ export function CompareView({
   }, [selectedIds]);
 
   function addGig(id: string) {
-    if (selectedIds.includes(id)) return;
-    if (selectedIds.length >= 6) {
-      alert('You can compare at most 6 gigs at once.');
-      return;
-    }
+    if (selectedIds.includes(id) || selectedIds.length >= 6) return;
     const next = [...selectedIds, id];
     setSelectedIds(next);
     router.replace(`/compare?ids=${encodeURIComponent(next.join(','))}`);
@@ -118,44 +114,32 @@ export function CompareView({
     <div>
       <div className="page-head">
         <div>
-          <div className="eyebrow">Comparison</div>
-          <h1 style={{ fontSize: '1.75rem', marginBottom: 'var(--space-xs)' }}>
-            Compare Gigs
-          </h1>
-          <p className="subtle">
-            Side-by-side analysis of pricing, revisions, delivery, and features.
-          </p>
+          <h1>Compare gigs</h1>
+          <p className="subtle">Compare prices, delivery times and package features.</p>
         </div>
-
-        <div className="no-print" style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap', alignItems: 'center' }}>
-          {selectedIds.length > 0 && (
-            <button type="button" className="btn" onClick={() => window.print()}>
-              Print Report
-            </button>
-          )}
-
+        {selectedIds.length > 0 && (
+          <button type="button" className="btn no-print" onClick={() => window.print()}>Print report</button>
+        )}
+      </div>
+      <div className="panel compare-picker no-print">
+        <Field label="Add a saved gig" htmlFor="compare-picker" hint={`${selectedIds.length} of 6 selected`}>
           <select
-            className="btn"
-            onChange={(e) => {
-              if (e.target.value) {
-                addGig(e.target.value);
-                e.target.value = '';
+            id="compare-picker"
+            onChange={(event) => {
+              if (event.target.value) {
+                addGig(event.target.value);
+                event.target.value = '';
               }
             }}
             defaultValue=""
+            disabled={selectedIds.length >= 6 || allGigs.every((gig) => selectedIds.includes(gig.id))}
           >
-            <option value="" disabled>
-              + Add gig to comparison…
-            </option>
-            {allGigs
-              .filter((g) => !selectedIds.includes(g.id))
-              .map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.title ?? g.slug} (@{g.username})
-                </option>
-              ))}
+            <option value="" disabled>Choose a gig</option>
+            {allGigs.filter((gig) => !selectedIds.includes(gig.id)).map((gig) => (
+              <option key={gig.id} value={gig.id}>{gig.title ?? gig.slug} (@{gig.username})</option>
+            ))}
           </select>
-        </div>
+        </Field>
       </div>
 
       {error && (
@@ -166,24 +150,23 @@ export function CompareView({
 
       {selectedIds.length === 0 ? (
         <div className="card empty-state">
-          <h3>No gigs selected for comparison</h3>
+          <h3>No gigs selected</h3>
           <p className="subtle" style={{ marginBottom: 'var(--space-lg)' }}>
-            Select 2 or more gigs from your library to compare their packages and metrics side-by-side.
+            Add saved gigs above or choose one below.
           </p>
           <div style={{ maxWidth: '400px', margin: '0 auto', textAlign: 'left' }}>
             <strong style={{ fontSize: '0.875rem', display: 'block', marginBottom: 'var(--space-sm)' }}>
-              Quick Select from Library:
+              Saved gigs
             </strong>
-            <div style={{ display: 'grid', gap: 'var(--space-xs)' }}>
+            <div className="compare-shortlist">
               {allGigs.slice(0, 5).map((g) => (
                 <button
                   key={g.id}
                   type="button"
-                  className="btn"
-                  style={{ textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                  className="btn compare-shortlist-item"
                   onClick={() => addGig(g.id)}
                 >
-                  <span style={{ textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap', maxWidth: '80%' }}>
+                  <span className="compare-shortlist-title">
                     {g.title ?? g.slug}
                   </span>
                   <span className="muted mono">+ Add</span>
@@ -194,24 +177,24 @@ export function CompareView({
         </div>
       ) : loading && comparedGigs.length === 0 ? (
         <div className="card" style={{ padding: 'var(--space-xl)', textAlign: 'center' }}>
-          <p className="subtle">Loading comparison matrix…</p>
+          <p className="subtle" role="status">Loading comparison…</p>
         </div>
       ) : (
-        <div className="compare-scroll">
+        <div className="compare-scroll" role="region" aria-label="Gig comparison table" tabIndex={0}>
           <table className="compare-table">
             <thead>
               <tr>
-                <th style={{ minWidth: '160px', width: '160px' }}>Metric</th>
+                <th scope="col" style={{ minWidth: '124px', width: '140px' }}>Metric</th>
                 {comparedGigs.map((g) => (
-                  <th key={g.id} style={{ minWidth: '240px', maxWidth: '320px' }}>
+                  <th scope="col" key={g.id} style={{ minWidth: '192px', maxWidth: '320px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--space-xs)' }}>
                       <a href={`/gigs/${g.id}`} style={{ fontWeight: 600, fontSize: '0.9375rem', color: 'var(--text-primary)' }}>
                         {g.title ?? g.slug}
                       </a>
                       <button
                         type="button"
-                        className="btn no-print"
-                        style={{ padding: '1px 6px', fontSize: '0.75rem' }}
+                        className="btn btn-text btn-icon no-print"
+                        aria-label={`Remove ${g.title ?? g.slug} from comparison`}
                         onClick={() => removeGig(g.id)}
                         title="Remove from comparison"
                       >

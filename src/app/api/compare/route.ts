@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isRecordId } from '@/lib/record-id';
 import { badRequest, apiError } from '@/lib/api';
 import { getDb } from '@/db';
 import { deliveryLabel } from '@/lib/delivery';
@@ -21,6 +22,7 @@ export async function GET(request: Request) {
 
   if (ids.length === 0) return badRequest('Provide at least one gig id.');
   if (ids.length > 6) return badRequest('Compare at most 6 gigs at a time.');
+  if (!ids.every(isRecordId)) return badRequest('Invalid gig ID.');
 
   try {
     const db = getDb();

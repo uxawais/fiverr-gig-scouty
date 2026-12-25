@@ -3,8 +3,10 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiPost } from '@/lib/client-api';
+import { ANALYZE_BATCH_SIZE, MAX_ANALYZE_URLS, splitBatches } from '@/lib/batches';
 import type { AnalyzeResultItem } from '@/lib/types';
 import { Badge, ErrorCard, Field } from './ui';
+import { ScoutIcon } from './ScoutIcon';
 import { PasteImport } from './PasteImport';
 import { SellerCatalog, type CatalogItem } from './SellerCatalog';
 
@@ -52,32 +54,46 @@ export function AnalyzePanel() {
       return;
     }
 
+    if (list.length > MAX_ANALYZE_URLS) {
+      setError({ message: `Enter up to ${MAX_ANALYZE_URLS} gig links at a time.` });
+      return;
+    }
+
     setBusy(true);
     setPasteKind('gig');
     setError(null);
     setResults(null);
-    setProgress(
-      forceRefresh
-        ? `Re-fetching ${list.length} gig(s), ignoring cached copies…`
-        : `Analyzing ${list.length} gig(s)…`
-    );
+    const urls = [...new Set(list)];
+    const items: AnalyzeResultItem[] = [];
+    let processed = 0;
+    const showResults = () => {
+      if (items.length) setResults(items);
+      setUrlsText([
+        ...items.filter((item) => item.status === 'error').map((item) => item.url),
+        ...urls.slice(processed),
+      ].join('\n'));
+      if (items.some((item) => item.gigId)) router.refresh();
+    };
 
     try {
-      const data = await apiPost<{ results: AnalyzeResultItem[] }>('/api/analyze', {
-        urls: list,
-        force: forceRefresh,
-      });
-      setResults(data.results);
-      setProgress('');
-      setUrlsText(data.results.filter((item) => item.status === 'error').map((item) => item.url).join('\n'));
-      router.refresh();
+      for (const batch of splitBatches(urls, ANALYZE_BATCH_SIZE)) {
+        setProgress(`${forceRefresh ? 'Refreshing' : 'Analyzing'} gigs (${processed}/${urls.length})…`);
+        const data = await apiPost<{ results: AnalyzeResultItem[] }>('/api/analyze', {
+          urls: batch,
+          force: forceRefresh,
+        });
+        items.push(...data.results);
+        processed += batch.length;
+      }
+      showResults();
     } catch (e) {
-      setProgress('');
+      showResults();
       setError({
         message: e instanceof Error ? e.message : 'Analyze failed.',
         code: e instanceof Error ? (e as { code?: string }).code : undefined,
       });
     } finally {
+      setProgress('');
       setBusy(false);
     }
   }
@@ -116,92 +132,65 @@ export function AnalyzePanel() {
   }
 
   return (
-    <section className="panel" aria-labelledby="analyze-heading">
-      <h2 className="panel-title" id="analyze-heading">
-        Add data
-      </h2>
-
-      <Field
-        label="Fiverr gig URLs"
-        htmlFor="urls"
-        hint="One per line. Only fiverr.com links are accepted — pages are read through the r.jina.ai reader proxy."
-      >
-        <textarea
-          id="urls"
-          rows={4}
-          value={urlsText}
-          onChange={(e) => setUrlsText(e.target.value)}
-          placeholder={'https://www.fiverr.com/zishrat11/do-price-tag-hang-tag-and-clothing-label-design\nhttps://www.fiverr.com/beenarahim/design-clothing-tags-hang-tags-and-clothing-labels'}
-          disabled={busy}
-        />
-      </Field>
-
-      <div style={{ display: 'flex', gap: 'var(--space-md)', flexWrap: 'wrap', alignItems: 'center' }}>
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={force}
-            onChange={(e) => setForce(e.target.checked)}
-            disabled={busy}
-          />
-          Force refresh (ignore cached copies)
-        </label>
-
-        <div style={{ display: 'flex', gap: 'var(--space-sm)', marginLeft: 'auto', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setPasteKind('gig');
-              setPasteSeed(undefined);
-              setPasteOpen(true);
-            }}
-            disabled={busy}
-          >
-            Paste import
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => runAnalyze(parseUrls(), force)}
-            disabled={busy}
-          >
-            {busy ? 'Working…' : 'Analyze gigs'}
-          </button>
-        </div>
+    <section className="panel add-panel" id="add-from-fiverr" aria-labelledby="analyze-heading">
+      <div className="section-head">
+        <span className="surface-icon"><ScoutIcon name="plus" /></span>
+        <h2 id="analyze-heading">Add from Fiverr</h2>
       </div>
 
-      <hr style={{ border: 'none', borderTop: '1px solid var(--border-default)', margin: 'var(--space-lg) 0' }} />
-
-      <div style={{ display: 'flex', gap: 'var(--space-md)', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-        <div style={{ flex: '1 1 220px' }}>
-          <Field
-            label="Seller username"
-            htmlFor="username"
-            hint="e.g. zishrat11, @zishrat11, or a full profile URL"
-          >
-            <input
-              id="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="zishrat11"
+      <div className="add-grid">
+        <form className="add-form" onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy) void runAnalyze(parseUrls(), force);
+        }}>
+          <Field label="Gig links" htmlFor="urls" hint="Paste one Fiverr link per line.">
+            <textarea
+              id="urls"
+              rows={2}
+              value={urlsText}
+              onChange={(event) => setUrlsText(event.target.value)}
+              placeholder="https://www.fiverr.com/seller/gig"
               disabled={busy}
             />
           </Field>
-        </div>
-        <button
-          type="button"
-          className="btn"
-          onClick={runLookup}
-          disabled={busy}
-          style={{ marginBottom: 'var(--space-md)' }}
-        >
-          Look up seller
-        </button>
+          <div className="section-actions">
+            <label className="checkbox-row">
+              <input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} disabled={busy} />
+              Fetch fresh data
+            </label>
+            <button type="button" className="btn btn-text" disabled={busy} onClick={() => {
+              setPasteKind('gig');
+              setPasteSeed(undefined);
+              setPasteOpen(true);
+            }}>
+              Paste page text
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              <ScoutIcon name="link" /> Analyze gigs
+            </button>
+          </div>
+        </form>
+
+        <form className="add-form" onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy) void runLookup();
+        }}>
+          <Field label="Seller" htmlFor="username" hint="Enter a Fiverr username or profile link.">
+            <input
+              id="username"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              placeholder="Username or profile link"
+              disabled={busy}
+            />
+          </Field>
+          <button type="submit" className="btn btn-tonal" disabled={busy}>
+            <ScoutIcon name="person" /> Find seller
+          </button>
+        </form>
       </div>
 
-      {/* aria-live keeps screen-reader users informed during long fetches. */}
-      <div aria-live="polite" aria-atomic="true" style={{ minHeight: '1.5rem' }}>
+      <div className="add-feedback" aria-live="polite" aria-atomic="true">
         {progress && <p className="subtle">{progress}</p>}
       </div>
 
@@ -220,19 +209,12 @@ export function AnalyzePanel() {
 
       {results && (
         <div style={{ marginTop: 'var(--space-md)' }}>
-          <h3 className="panel-title">Results</h3>
-          <ul style={{ listStyle: 'none' }}>
+          <h3 className="panel-title">Gig results</h3>
+          <ul className="add-results">
             {results.map((r) => (
               <li
                 key={r.url}
-                style={{
-                  display: 'flex',
-                  gap: 'var(--space-sm)',
-                  alignItems: 'baseline',
-                  flexWrap: 'wrap',
-                  padding: 'var(--space-xs) 0',
-                  borderBottom: '1px solid var(--border-muted)',
-                }}
+
               >
                 <Badge
                   tone={
@@ -261,7 +243,7 @@ export function AnalyzePanel() {
                 )}
                 {r.snapshotAgeHours !== undefined && (
                   <span className="muted">
-                    served from cache, {r.snapshotAgeHours.toFixed(1)}h old
+                    Saved copy, {r.snapshotAgeHours.toFixed(1)}h old
                   </span>
                 )}
                 {r.error && <span className="muted">{r.error}</span>}
@@ -270,7 +252,7 @@ export function AnalyzePanel() {
                     setPasteKind('gig');
                     setPasteSeed(r.url);
                     setPasteOpen(true);
-                  }}>Paste content instead</button>
+                  }}>Paste page text</button>
                 )}
               </li>
             ))}
@@ -291,9 +273,9 @@ export function AnalyzePanel() {
           </h3>
           <dl className="kv" style={{ marginBottom: 'var(--space-md)' }}>
             <dt>Level</dt>
-            <dd>{lookup.level ?? <span className="muted">Not displayed</span>}</dd>
+            <dd>{lookup.level ?? <span className="muted">Not listed</span>}</dd>
             <dt>Country</dt>
-            <dd>{lookup.country ?? <span className="muted">Not displayed</span>}</dd>
+            <dd>{lookup.country ?? <span className="muted">Not listed</span>}</dd>
             <dt>Profile rating</dt>
             <dd>
               {lookup.rating !== null ? (
@@ -301,11 +283,11 @@ export function AnalyzePanel() {
                   {lookup.rating.toFixed(1)} ({lookup.reviewsCount ?? 0})
                 </span>
               ) : (
-                <span className="muted">Not displayed</span>
+                <span className="muted">Not listed</span>
               )}
             </dd>
             <dt>Member since</dt>
-            <dd>{lookup.memberSince ?? <span className="muted">Not displayed on profile page</span>}</dd>
+            <dd>{lookup.memberSince ?? <span className="muted">Not listed</span>}</dd>
           </dl>
 
           {lookup.id && <a className="btn" href={`/sellers/${lookup.id}`}>Open seller report</a>}

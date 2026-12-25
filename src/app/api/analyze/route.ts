@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { MAX_ANALYZE_URLS } from '@/lib/batches';
 import { badRequest, apiError } from '@/lib/api';
 import {
   normalizeFiverrUrl,
@@ -40,11 +41,15 @@ export async function POST(request: Request) {
     return badRequest('Request body must be JSON.');
   }
 
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return badRequest('Request body must be a JSON object.');
+  }
+
   if (!Array.isArray(body.urls) || body.urls.length === 0) {
     return badRequest('Provide at least one Fiverr gig URL.');
   }
-  if (body.urls.length > 25) {
-    return badRequest('Please analyse at most 25 URLs at a time.');
+  if (body.urls.length > MAX_ANALYZE_URLS) {
+    return badRequest(`Please analyse at most ${MAX_ANALYZE_URLS} URLs at a time.`);
   }
 
   const force = body.force === true;

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { SellerDetail } from '@/lib/types';
-import { Badge, Rating } from './ui';
+import { Badge, LibraryBack, Rating, ReportNavigation } from './ui';
 import { SellerCatalog, type CatalogItem } from './SellerCatalog';
 import { apiPost } from '@/lib/client-api';
 import { PasteImport } from './PasteImport';
@@ -92,12 +92,12 @@ export function SellerDetailView({ seller }: { seller: SellerDetail }) {
 
   return (
     <div>
-      {/* Header */}
+      <LibraryBack />
       <div className="page-head">
         <div>
-          <div className="eyebrow">Seller Profile</div>
-          <h1 style={{ fontSize: '1.75rem', marginBottom: 'var(--space-xs)' }}>
-            {seller.displayName ?? `@${seller.username}`}
+          <div className="eyebrow">Seller profile</div>
+          <h1>
+            {seller.displayName ?? seller.username}
           </h1>
           <div style={{ display: 'flex', gap: 'var(--space-md)', flexWrap: 'wrap', alignItems: 'center', marginTop: 'var(--space-sm)' }}>
             <span className="mono subtle">@{seller.username}</span>
@@ -107,14 +107,14 @@ export function SellerDetailView({ seller }: { seller: SellerDetail }) {
           </div>
         </div>
 
-        <div className="no-print" style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap' }}>
+        <div className="page-actions no-print">
           <button
             type="button"
             className="btn btn-primary"
             onClick={loadCatalog}
             disabled={loading}
           >
-            {loading ? 'Loading catalog…' : 'View seller catalog'}
+            {loading ? 'Loading catalog…' : 'Load gig catalog'}
           </button>
           <a
             className="btn"
@@ -127,6 +127,12 @@ export function SellerDetailView({ seller }: { seller: SellerDetail }) {
           </a>
         </div>
       </div>
+
+      <ReportNavigation sections={[
+        ['seller-about-heading', 'About'],
+        ['seller-gigs-heading', 'Gigs'],
+        ['seller-reviews-heading', 'Reviews'],
+      ]} />
 
       {error && (
         <div className="error-card" style={{ marginBottom: 'var(--space-lg)' }} role="alert">
@@ -146,23 +152,23 @@ export function SellerDetailView({ seller }: { seller: SellerDetail }) {
           }}
         />
       )}
-      {catalog && <SellerCatalog gigs={catalog} />}
+      {catalog && <div className="section"><SellerCatalog gigs={catalog} /></div>}
 
       {/* Seller Details Card */}
       <div className="grid grid-2" style={{ marginBottom: 'var(--space-xl)', alignItems: 'start' }}>
         <div className="card">
-          <h2 className="panel-title">About Seller</h2>
+          <h2 className="panel-title" id="seller-about-heading">About this seller</h2>
           <dl className="kv">
             <dt>Title</dt>
-            <dd>{seller.title ?? <span className="muted">Not specified</span>}</dd>
+            <dd>{seller.title ?? <span className="muted">Not listed</span>}</dd>
             <dt>Member Since</dt>
-            <dd>{seller.memberSince ?? <span className="muted">Not displayed</span>}</dd>
+            <dd>{seller.memberSince ?? <span className="muted">Not listed</span>}</dd>
             <dt>Avg Response</dt>
-            <dd>{seller.avgResponse ?? <span className="muted">Not displayed</span>}</dd>
+            <dd>{seller.avgResponse ?? <span className="muted">Not listed</span>}</dd>
             <dt>Last Delivery</dt>
-            <dd>{seller.lastDelivery ?? <span className="muted">Not displayed</span>}</dd>
+            <dd>{seller.lastDelivery ?? <span className="muted">Not listed</span>}</dd>
             <dt>Hourly Rate</dt>
-            <dd>{seller.hourlyRate ?? <span className="muted">Not displayed</span>}</dd>
+            <dd>{seller.hourlyRate ?? <span className="muted">Not listed</span>}</dd>
             <dt>Languages</dt>
             <dd>
               {seller.languages && seller.languages.length > 0 ? (
@@ -185,7 +191,7 @@ export function SellerDetailView({ seller }: { seller: SellerDetail }) {
 
         {seller.clients && seller.clients.length > 0 && (
           <div className="card">
-            <h2 className="panel-title">Among My Clients</h2>
+            <h2 className="panel-title">Clients</h2>
             <ul style={{ listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: 'var(--space-xs)' }}>
               {seller.clients.map((c, i) => (
                 <li key={i} className="tag-chip">
@@ -231,7 +237,7 @@ export function SellerDetailView({ seller }: { seller: SellerDetail }) {
       {/* Reviews with Positive vs Negative Tabs */}
       <section className="section" aria-labelledby="seller-reviews-heading">
         <h2 className="section-title" id="seller-reviews-heading">
-          Seller Reviews Analysis
+          Reviews
         </h2>
 
         {/* Tabs with always-visible counts */}
@@ -239,17 +245,19 @@ export function SellerDetailView({ seller }: { seller: SellerDetail }) {
           <button
             type="button"
             className={`tab ${activeTab === 'positive' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'positive'}
             onClick={() => setActiveTab('positive')}
           >
-            Positive (4–5★)
+            4 stars and up
             <span className="tab-count">{positiveReviews.length}</span>
           </button>
           <button
             type="button"
-            className={`tab tab-negative ${activeTab === 'negative' ? 'active' : ''}`}
+            className={`tab ${activeTab === 'negative' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'negative'}
             onClick={() => setActiveTab('negative')}
           >
-            Negative (1–3★)
+            Under 4 stars
             <span className="tab-count">{negativeReviews.length}</span>
           </button>
         </div>
@@ -258,13 +266,13 @@ export function SellerDetailView({ seller }: { seller: SellerDetail }) {
         {activeTab === 'negative' && (
           <div className="card" style={{ marginBottom: 'var(--space-lg)', borderColor: 'var(--accent-amber)' }}>
             <h3 style={{ fontSize: '1rem', marginBottom: 'var(--space-xs)', color: 'var(--accent-amber)' }}>
-              Recurring Issues Breakdown
+              Issues mentioned
             </h3>
             <p className="subtle" style={{ marginBottom: 'var(--space-md)' }}>
-              Keyword buckets analyzed across {negativeReviews.length} negative review(s):
+              Mentions across {negativeReviews.length} negative reviews:
             </p>
             {complaintBuckets.length === 0 ? (
-              <p className="subtle">No recurring complaint keywords detected in the negative reviews.</p>
+              <p className="subtle">No common issues found.</p>
             ) : (
               <div style={{ display: 'flex', gap: 'var(--space-md)', flexWrap: 'wrap' }}>
                 {complaintBuckets.map((b) => (
@@ -292,7 +300,7 @@ export function SellerDetailView({ seller }: { seller: SellerDetail }) {
         {/* Review list */}
         {((activeTab === 'positive' ? positiveReviews : negativeReviews).length === 0) ? (
           <p className="subtle">
-            No {activeTab} reviews found in the captured data.
+            No {activeTab} reviews saved.
           </p>
         ) : (
           <div>

@@ -23,6 +23,10 @@ export async function POST(request: Request) {
     return badRequest('Request body must be JSON.');
   }
 
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return badRequest('Request body must be a JSON object.');
+  }
+
   const rawText = typeof body.rawText === 'string' ? body.rawText : '';
   if (rawText.trim().length < 200) {
     return badRequest('Paste the full page content (at least 200 characters).');

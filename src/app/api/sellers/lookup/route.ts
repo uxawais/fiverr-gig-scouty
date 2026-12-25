@@ -23,6 +23,10 @@ export async function POST(request: Request) {
     return badRequest('Request body must be JSON.');
   }
 
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return badRequest('Request body must be a JSON object.');
+  }
+
   const raw = typeof body.username === 'string' ? body.username.trim() : '';
   const username = sanitizeUsername(raw);
   if (!username) {

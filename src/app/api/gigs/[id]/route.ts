@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { notFound, apiError } from '@/lib/api';
+import { badRequest, notFound, apiError } from '@/lib/api';
+import { isRecordId } from '@/lib/record-id';
 import { getDb } from '@/db';
 import {
   gigs,
@@ -22,6 +23,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  if (!isRecordId(id)) return badRequest('Invalid gig ID.');
 
   try {
     const db = getDb();

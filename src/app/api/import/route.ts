@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { MAX_BACKUP_GIGS } from '@/lib/batches';
 import { badRequest, apiError } from '@/lib/api';
 import { saveGig, logFetch } from '@/lib/store';
 import type { ParsedGig, ParsedPackage, ParsedReview } from '@/lib/parser/gig-parser';
@@ -32,8 +33,8 @@ export async function POST(request: Request) {
     if (list.length === 0) {
       return badRequest('That file contains no gigs.');
     }
-    if (list.length > 500) {
-      return badRequest('That file is too large (max 500 gigs).');
+    if (list.length > MAX_BACKUP_GIGS) {
+      return badRequest(`That file is too large (max ${MAX_BACKUP_GIGS} gigs).`);
     }
 
     const imported: string[] = [];

@@ -7,6 +7,7 @@ import type { rateLimitState } from '@/lib/rate-limit';
 import { Badge, Field } from './ui';
 import { PasteImport } from './PasteImport';
 import { apiGet, apiPost, apiPut } from '@/lib/client-api';
+import { IMPORT_BATCH_SIZE, MAX_BACKUP_GIGS, splitBatches } from '@/lib/batches';
 
 interface SettingsData {
   jinaApiKey: string | null;
@@ -40,6 +41,7 @@ export function SettingsView({
   // Import state
   const [importJson, setImportJson] = useState('');
   const [importing, setImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState('');
   const [importResult, setImportResult] = useState<{ imported: number; skipped: Array<{ url: string; reason: string }> } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
@@ -97,27 +99,41 @@ export function SettingsView({
     setImportResult(null);
     setImportError(null);
 
+    const report = { imported: 0, skipped: [] as Array<{ url: string; reason: string }> };
+    let processed = 0;
+
     try {
-      let parsed;
+      let parsed: unknown;
       try {
         parsed = JSON.parse(importJson);
       } catch {
         throw new Error('Invalid JSON format. Please check your syntax.');
       }
+      const gigs = Array.isArray(parsed) ? parsed : (parsed as { gigs?: unknown } | null)?.gigs;
+      if (!Array.isArray(gigs)) throw new Error('Choose a Scouty backup with a list of gigs.');
+      if (!gigs.length) throw new Error('That file contains no gigs.');
+      if (gigs.length > MAX_BACKUP_GIGS) throw new Error(`Choose a backup with up to ${MAX_BACKUP_GIGS} gigs.`);
 
-      const res = await apiPost<{
-        imported: number;
-        skipped: Array<{ url: string; reason: string }>;
-      }>('/api/import', parsed);
+      for (const batch of splitBatches(gigs, IMPORT_BATCH_SIZE)) {
+        setImportProgress(`Importing gigs (${processed}/${gigs.length})…`);
+        const result = await apiPost<typeof report>('/api/import', { gigs: batch });
+        report.imported += result.imported;
+        report.skipped.push(...result.skipped);
+        processed += batch.length;
+      }
 
-      setImportResult(res);
-      if (!res.skipped.length) setImportJson('');
-      loadLogs();
-      router.refresh();
+      setImportResult(report);
+      if (!report.skipped.length) setImportJson('');
     } catch (err) {
+      if (processed) setImportResult(report);
       setImportError(err instanceof Error ? err.message : 'Import failed.');
     } finally {
       setImporting(false);
+      setImportProgress('');
+      if (processed) {
+        loadLogs();
+        router.refresh();
+      }
     }
   }
 
@@ -139,18 +155,13 @@ export function SettingsView({
     <div>
       <div className="page-head">
         <div>
-          <div className="eyebrow">Administration</div>
-          <h1 style={{ fontSize: '1.75rem', marginBottom: 'var(--space-xs)' }}>
-            Settings & Audit Log
-          </h1>
-          <p className="subtle">
-            Configure proxy credentials, manage rate limits, import/export data, and inspect the fetch audit trail.
-          </p>
+          <h1>Settings</h1>
+          <p className="subtle">Manage page fetching, backups and activity.</p>
         </div>
 
         <div className="no-print" style={{ display: 'flex', gap: 'var(--space-sm)' }}>
           <button type="button" className="btn btn-primary" onClick={() => setPasteOpen(true)}>
-            Paste Content Fallback
+            Paste page text
           </button>
         </div>
       </div>
@@ -158,12 +169,12 @@ export function SettingsView({
       <div className="grid grid-2" style={{ alignItems: 'start', marginBottom: 'var(--space-2xl)' }}>
         {/* Core Settings Form */}
         <div className="card">
-          <h2 className="panel-title">Proxy & Rate Limits</h2>
+          <h2 className="panel-title">Reader settings</h2>
           <form onSubmit={handleSaveSettings}>
             <Field
-              label="Jina Reader API Key (Optional)"
+              label="Jina Reader key (optional)"
               htmlFor="jina-key"
-              hint="Clear the saved key to use the Worker’s JINA_API_KEY if configured."
+              hint="Leave blank to use the server key, if one is set."
             >
               <input
                 id="jina-key"
@@ -177,9 +188,9 @@ export function SettingsView({
 
             <div className="grid grid-2" style={{ gap: 'var(--space-md)' }}>
               <Field
-                label="Request Stagger (ms)"
+                label="Delay between requests (ms)"
                 htmlFor="stagger"
-                hint="Default: 4000ms (3–5s recommended)"
+                hint="Default: 4,000 ms"
               >
                 <input
                   id="stagger"
@@ -193,9 +204,9 @@ export function SettingsView({
               </Field>
 
               <Field
-                label="Cache TTL (Hours)"
+                label="Keep results for (hours)"
                 htmlFor="ttl"
-                hint="Default: 24h before re-fetch"
+                hint="Default: 24 hours"
               >
                 <input
                   id="ttl"
@@ -216,13 +227,13 @@ export function SettingsView({
             )}
 
             {settingsSaved && (
-              <div className="card" style={{ marginBottom: 'var(--space-md)', borderColor: 'var(--accent-green)', padding: 'var(--space-sm)' }}>
-                <span style={{ color: 'var(--accent-green)', fontSize: '0.875rem' }}>✓ Settings saved successfully.</span>
+              <div className="status-note" role="status" style={{ marginBottom: 'var(--space-md)' }}>
+                Settings saved.
               </div>
             )}
 
             <button type="submit" className="btn btn-primary" disabled={savingSettings}>
-              {savingSettings ? 'Saving…' : 'Save Configuration'}
+              {savingSettings ? 'Saving…' : 'Save settings'}
             </button>
           </form>
 
@@ -239,17 +250,17 @@ export function SettingsView({
 
         {/* Library Backup & Import */}
         <div className="card">
-          <h2 className="panel-title">Library Backup & Restore</h2>
+          <h2 className="panel-title">Library backup</h2>
           <p className="subtle" style={{ marginBottom: 'var(--space-md)' }}>
-            Export current gig reports or restore them as new snapshots. History and settings are excluded.
+            Export or import saved gig reports. History and settings are not included.
           </p>
 
           <div style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap', marginBottom: 'var(--space-lg)' }}>
             <a className="btn" href="/api/export/json" download>
-              Download JSON Backup
+              Download JSON
             </a>
             <a className="btn" href="/api/export/csv" download>
-              Download CSV Report
+              Download CSV
             </a>
           </div>
 
@@ -258,25 +269,18 @@ export function SettingsView({
           <h3 style={{ fontSize: '1rem', marginBottom: 'var(--space-sm)' }}>Import JSON</h3>
           <form onSubmit={handleImportJson}>
             <div style={{ marginBottom: 'var(--space-sm)' }}>
-              <label htmlFor="file-upload" className="btn" style={{ display: 'inline-block', cursor: 'pointer' }}>
-                Choose .json file…
-              </label>
-              <input
-                id="file-upload"
-                type="file"
-                accept=".json,application/json"
-                onChange={handleFileUpload}
-                style={{ display: 'none' }}
-              />
+              <Field label="Choose a JSON file" htmlFor="file-upload">
+                <input id="file-upload" type="file" accept=".json,application/json" onChange={handleFileUpload} disabled={importing} />
+              </Field>
             </div>
 
-            <Field label="Or paste JSON payload directly" htmlFor="import-text">
+            <Field label="Or paste JSON" htmlFor="import-text">
               <textarea
                 id="import-text"
                 rows={5}
                 value={importJson}
                 onChange={(e) => setImportJson(e.target.value)}
-                placeholder={'{"gigs": [...]}\n\nor paste the array of gigs directly'}
+                placeholder='Paste an exported JSON report'
                 disabled={importing}
               />
             </Field>
@@ -308,7 +312,7 @@ export function SettingsView({
             )}
 
             <button type="submit" className="btn btn-primary" disabled={importing || !importJson.trim()}>
-              {importing ? 'Importing…' : 'Import Library JSON'}
+              {importing ? importProgress || 'Importing…' : 'Import gigs'}
             </button>
           </form>
         </div>
@@ -316,17 +320,17 @@ export function SettingsView({
 
       {/* Fetch History Log Section */}
       <section className="section" aria-labelledby="fetchlog-heading">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-md)' }}>
+        <div className="section-head">
           <h2 className="section-title" id="fetchlog-heading" style={{ marginBottom: 0, borderBottom: 'none' }}>
-            Fetch History & Audit Log
+            Fetch activity
           </h2>
           <button type="button" className="btn" onClick={loadLogs} disabled={loadingLogs}>
-            {loadingLogs ? 'Refreshing…' : 'Refresh Log'}
+            {loadingLogs ? 'Refreshing…' : 'Refresh activity'}
           </button>
         </div>
 
         <p className="subtle" style={{ marginBottom: 'var(--space-md)' }}>
-          Audit trail of all data ingestion events. Verified source provenance (proxy vs paste vs cache).
+          See recent fetches, imports and cache hits.
         </p>
 
         {logError ? (
@@ -335,20 +339,20 @@ export function SettingsView({
           <p role="status">Loading activity…</p>
         ) : fetchLogs.length === 0 ? (
           <div className="card empty-state">
-            <p className="subtle">No fetch events recorded yet.</p>
+            <p className="subtle">No fetch activity yet.</p>
           </div>
         ) : (
-          <div className="compare-scroll">
+          <div className="compare-scroll" role="region" aria-label="Fetch activity table" tabIndex={0}>
             <table>
               <thead>
                 <tr>
                   <th style={{ width: '150px' }}>Timestamp</th>
                   <th style={{ width: '90px' }}>Source</th>
-                  <th style={{ width: '90px' }}>Target Type</th>
+                  <th style={{ width: '90px' }}>Type</th>
                   <th>Target</th>
                   <th style={{ width: '90px' }}>Status</th>
                   <th style={{ width: '100px' }}>Duration</th>
-                  <th>Details / Error</th>
+                  <th>Details</th>
                 </tr>
               </thead>
               <tbody>
