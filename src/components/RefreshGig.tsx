@@ -26,13 +26,13 @@ export function RefreshGig({ url }: { url: string }) {
 
   return (
     <div>
-      <button type="button" className="btn" onClick={refresh} disabled={busy}>
-        {busy ? 'Refreshing…' : 'Force refresh'}
+      <button type="button" className="btn btn-text" onClick={refresh} disabled={busy}>
+        {busy ? 'Refreshing…' : 'Refresh'}
       </button>
       {error && (
         <div role="alert" style={{ maxWidth: '16rem', overflowWrap: 'anywhere' }}>
           <p>{error}</p>
-          <button type="button" onClick={() => setPaste(true)}>Paste content instead</button>
+          <button type="button" onClick={() => setPaste(true)}>Paste page text</button>
         </div>
       )}
       {paste && (

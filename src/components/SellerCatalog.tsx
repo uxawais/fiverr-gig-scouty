@@ -37,10 +37,10 @@ export function SellerCatalog({ gigs }: { gigs: CatalogItem[] }) {
               {title || url}
             </a>
             {fromPrice != null && <span className="mono">From ${fromPrice}</span>}
-            <button type="button" disabled={!!busyUrl} onClick={() => openReport(url)}>
+            <button type="button" className="btn btn-tonal" disabled={!!busyUrl} onClick={() => openReport(url)}>
               {busyUrl === url ? 'Analyzing…' : 'Analyze gig'}
             </button>
-            <button type="button" onClick={() => setSelectedUrl(url)}>Paste gig</button>
+            <button type="button" className="btn btn-text" onClick={() => setSelectedUrl(url)}>Paste page text</button>
           </li>
         ))}
       </ul>

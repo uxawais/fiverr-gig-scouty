@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiPost } from '@/lib/client-api';
 import { Field } from './ui';
+import { ScoutIcon } from './ScoutIcon';
 
 /**
  * Paste fallback. When the reader proxy cannot return a usable Fiverr page,
@@ -28,17 +29,17 @@ export function PasteImport({
   const [savedUrl, setSavedUrl] = useState<string | null>(null);
   const [reportUrl, setReportUrl] = useState<string | null>(null);
 
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  // Move focus into the dialog and close on Escape — keyboard operable.
   useEffect(() => {
-    dialogRef.current?.focus();
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    const dialog = dialogRef.current;
+    const trigger = document.activeElement;
+    dialog?.showModal();
+    return () => {
+      dialog?.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+    };
+  }, []);
 
   async function submit() {
     setError(null);
@@ -68,34 +69,28 @@ export function PasteImport({
   }
 
   return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+    <dialog
+      className="modal"
+      aria-labelledby="paste-title"
+      ref={dialogRef}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onClose();
       }}
     >
-      <div
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="paste-title"
-        ref={dialogRef}
-        tabIndex={-1}
-      >
         <div className="modal-head">
           <h2 className="panel-title" id="paste-title" style={{ marginBottom: 0 }}>
-            Paste page content
+            Paste page text
           </h2>
-          <button type="button" className="btn" onClick={onClose} aria-label="Close">
-            Close
+          <button type="button" className="btn btn-text btn-icon" disabled={busy} onClick={onClose} aria-label="Close paste dialog">
+            <ScoutIcon name="close" />
           </button>
         </div>
 
         {savedUrl ? (
           <>
             <p className="subtle" style={{ marginBottom: 'var(--space-md)' }}>
-              Saved from pasted content. This import was recorded with source{' '}
-              <code>paste</code> — no proxy request was made.
+              Saved from page text. No request was sent to Fiverr.
             </p>
             <p className="mono" style={{ fontSize: '0.8125rem', marginBottom: 'var(--space-lg)' }}>
               {savedUrl}
@@ -114,12 +109,10 @@ export function PasteImport({
         ) : (
           <>
             <p className="subtle" style={{ marginBottom: 'var(--space-md)' }}>
-              Open the Fiverr page in your browser, select the whole page
-              (Ctrl/Cmd&nbsp;+&nbsp;A), copy it, and paste it below. The parser
-              runs on the server; nothing is fetched from Fiverr.
+              Copy the text from a Fiverr page and paste it below.
             </p>
 
-            <Field label="Page URL (required for plain text without a URL)" htmlFor="paste-url">
+            <Field label="Fiverr page link" htmlFor="paste-url" hint="Required if the pasted text doesn’t include a link.">
               <input
                 id="paste-url"
                 value={url}
@@ -128,25 +121,25 @@ export function PasteImport({
               />
             </Field>
 
-            <Field label="What is this page?" htmlFor="paste-kind">
+            <Field label="Page type" htmlFor="paste-kind">
               <select
                 id="paste-kind"
                 value={kind}
                 onChange={(e) => setKind(e.target.value as 'gig' | 'seller')}
               >
-                <option value="gig">A gig page</option>
-                <option value="seller">A seller profile page</option>
+                <option value="gig">Gig</option>
+                <option value="seller">Seller profile</option>
               </select>
             </Field>
 
             <Field
-              label="Pasted content"
+              label="Page text"
               htmlFor="paste-text"
               hint={`${rawText.length} characters (minimum 200)`}
             >
               <textarea
                 id="paste-text"
-                rows={12}
+                rows={7}
                 value={rawText}
                 onChange={(e) => setRawText(e.target.value)}
                 placeholder="Paste the full page text here…"
@@ -160,7 +153,7 @@ export function PasteImport({
               </div>
             )}
 
-            <div style={{ display: 'flex', gap: 'var(--space-sm)', justifyContent: 'flex-end' }}>
+            <div className="modal-actions">
               <button type="button" className="btn" onClick={onClose} disabled={busy}>
                 Cancel
               </button>
@@ -170,12 +163,11 @@ export function PasteImport({
                 onClick={submit}
                 disabled={busy || rawText.trim().length < 200}
               >
-                {busy ? 'Parsing…' : 'Parse and save'}
+                {busy ? 'Parsing…' : 'Save to library'}
               </button>
             </div>
           </>
         )}
-      </div>
-    </div>
+    </dialog>
   );
 }

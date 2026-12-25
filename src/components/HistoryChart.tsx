@@ -20,7 +20,7 @@ export function HistoryChart({ snapshots }: { snapshots: SnapshotView[] }) {
     return (
       <div className="subtle" style={{ padding: 'var(--space-md) 0' }}>
         {snapshots.length === 1
-          ? 'Only 1 snapshot recorded so far. Run "Force refresh" or re-analyze later to build a history timeline.'
+          ? 'One snapshot saved. Refresh the gig to start tracking changes.'
           : 'No snapshots recorded yet.'}
       </div>
     );
@@ -40,7 +40,8 @@ export function HistoryChart({ snapshots }: { snapshots: SnapshotView[] }) {
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-xs)', marginBottom: 'var(--space-sm)' }}>
         <button
           type="button"
-          className={`btn ${metric === 'both' ? 'btn-primary' : ''}`}
+          className={`btn ${metric === 'both' ? 'btn-tonal' : ''}`}
+          aria-pressed={metric === 'both'}
           style={{ padding: '2px 8px', fontSize: '0.75rem' }}
           onClick={() => setMetric('both')}
         >
@@ -48,7 +49,8 @@ export function HistoryChart({ snapshots }: { snapshots: SnapshotView[] }) {
         </button>
         <button
           type="button"
-          className={`btn ${metric === 'rating' ? 'btn-primary' : ''}`}
+          className={`btn ${metric === 'rating' ? 'btn-tonal' : ''}`}
+          aria-pressed={metric === 'rating'}
           style={{ padding: '2px 8px', fontSize: '0.75rem' }}
           onClick={() => setMetric('rating')}
         >
@@ -56,7 +58,8 @@ export function HistoryChart({ snapshots }: { snapshots: SnapshotView[] }) {
         </button>
         <button
           type="button"
-          className={`btn ${metric === 'reviews' ? 'btn-primary' : ''}`}
+          className={`btn ${metric === 'reviews' ? 'btn-tonal' : ''}`}
+          aria-pressed={metric === 'reviews'}
           style={{ padding: '2px 8px', fontSize: '0.75rem' }}
           onClick={() => setMetric('reviews')}
         >
@@ -67,13 +70,13 @@ export function HistoryChart({ snapshots }: { snapshots: SnapshotView[] }) {
       <div style={{ width: '100%', height: 260 }}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#21262d" />
-            <XAxis dataKey="date" stroke="#8b949e" fontSize={12} tickLine={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--border-default)" />
+            <XAxis dataKey="date" stroke="var(--text-tertiary)" fontSize={12} tickLine={false} />
             {(metric === 'both' || metric === 'rating') && (
               <YAxis
                 yAxisId="left"
                 domain={[0, 5]}
-                stroke="#1dbf73"
+                stroke="var(--md-primary)"
                 fontSize={12}
                 tickLine={false}
                 orientation="left"
@@ -82,7 +85,7 @@ export function HistoryChart({ snapshots }: { snapshots: SnapshotView[] }) {
             {(metric === 'both' || metric === 'reviews') && (
               <YAxis
                 yAxisId="right"
-                stroke="#e3a008"
+                stroke="var(--accent-amber)"
                 fontSize={12}
                 tickLine={false}
                 orientation={metric === 'both' ? 'right' : 'left'}
@@ -90,10 +93,10 @@ export function HistoryChart({ snapshots }: { snapshots: SnapshotView[] }) {
             )}
             <Tooltip
               contentStyle={{
-                backgroundColor: '#161b22',
-                borderColor: '#30363d',
+                backgroundColor: 'var(--md-surface-lowest)',
+                borderColor: 'var(--border-default)',
                 borderRadius: '8px',
-                color: '#e6edf3',
+                color: 'var(--text-primary)',
                 fontSize: '0.8125rem',
               }}
             />
@@ -104,9 +107,9 @@ export function HistoryChart({ snapshots }: { snapshots: SnapshotView[] }) {
                 type="monotone"
                 dataKey="rating"
                 name="Rating (★)"
-                stroke="#1dbf73"
+                stroke="var(--md-primary)"
                 strokeWidth={2}
-                dot={{ r: 4, fill: '#1dbf73' }}
+                dot={{ r: 4, fill: 'var(--md-primary)' }}
                 activeDot={{ r: 6 }}
               />
             )}
@@ -116,9 +119,9 @@ export function HistoryChart({ snapshots }: { snapshots: SnapshotView[] }) {
                 type="monotone"
                 dataKey="reviewsCount"
                 name="Reviews Count"
-                stroke="#e3a008"
+                stroke="var(--accent-amber)"
                 strokeWidth={2}
-                dot={{ r: 4, fill: '#e3a008' }}
+                dot={{ r: 4, fill: 'var(--accent-amber)' }}
                 activeDot={{ r: 6 }}
               />
             )}

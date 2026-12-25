@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { GigDetail, MoreFromSellerView } from '@/lib/types';
-import { Badge, CacheBadge, Rating, StarBreakdown } from './ui';
+import { Badge, CacheBadge, LibraryBack, Rating, ReportNavigation, StarBreakdown } from './ui';
 import { HistoryChart } from './HistoryChart';
 import { RefreshGig } from './RefreshGig';
 import { analyzeGig } from '@/lib/client-api';
@@ -39,7 +39,7 @@ export function GigDetailView({
 
   return (
     <div>
-      {/* Breadcrumb & Header */}
+      <LibraryBack />
       <div className="page-head">
         <div>
           {gig.categoryPath.length > 0 && (
@@ -47,8 +47,8 @@ export function GigDetailView({
               {gig.categoryPath.join(' › ')}
             </div>
           )}
-          <h1 style={{ fontSize: '1.75rem', marginBottom: 'var(--space-xs)' }}>
-            {gig.title ?? '(No title captured)'}
+          <h1>
+            {gig.title ?? gig.slug}
           </h1>
           <div style={{ display: 'flex', gap: 'var(--space-md)', flexWrap: 'wrap', alignItems: 'center', marginTop: 'var(--space-sm)' }}>
             {gig.sellerId ? (
@@ -68,7 +68,7 @@ export function GigDetailView({
           </div>
         </div>
 
-        <div className="no-print" style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap' }}>
+        <div className="page-actions no-print">
           <RefreshGig url={gig.url} />
           <a
             className="btn"
@@ -82,52 +82,44 @@ export function GigDetailView({
         </div>
       </div>
 
+      <ReportNavigation sections={[
+        ['packages-heading', 'Packages'],
+        ['history-heading', 'History'],
+        ...(gig.description ? [['about-heading', 'Description'] as const] : []),
+        ['faq-heading', 'FAQs'],
+        ['tags-heading', 'Tags'],
+        ['reviews-heading', 'Reviews'],
+      ]} />
+
       {message && (
         <div className="card" style={{ marginBottom: 'var(--space-lg)', padding: 'var(--space-sm) var(--space-md)' }}>
-          <p className="subtle">{message}</p>
+          <p className="subtle" role="alert">{message}</p>
         </div>
       )}
 
-      {/* Sub-Scores if parsed */}
-      {gig.subScores && Object.keys(gig.subScores).length > 0 && (
-        <div className="card" style={{ marginBottom: 'var(--space-lg)', display: 'flex', gap: 'var(--space-xl)', flexWrap: 'wrap' }}>
-          {gig.subScores.communication !== undefined && (
-            <div>
-              <div className="muted" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Seller Communication</div>
-              <div className="mono" style={{ fontSize: '1.25rem', color: 'var(--accent-green)', fontWeight: 600 }}>
-                ★ {gig.subScores.communication.toFixed(1)}
-              </div>
-            </div>
-          )}
-          {gig.subScores.quality !== undefined && (
-            <div>
-              <div className="muted" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Delivery Quality</div>
-              <div className="mono" style={{ fontSize: '1.25rem', color: 'var(--accent-green)', fontWeight: 600 }}>
-                ★ {gig.subScores.quality.toFixed(1)}
-              </div>
-            </div>
-          )}
-          {gig.subScores.value !== undefined && (
-            <div>
-              <div className="muted" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Delivery Value</div>
-              <div className="mono" style={{ fontSize: '1.25rem', color: 'var(--accent-green)', fontWeight: 600 }}>
-                ★ {gig.subScores.value.toFixed(1)}
-              </div>
-            </div>
-          )}
-        </div>
+      {gig.subScores && (
+        <dl className="detail-metrics" aria-label="Rating details">
+          {([
+            ['communication', 'Communication'],
+            ['quality', 'Delivery quality'],
+            ['value', 'Value'],
+          ] as const).map(([key, label]) => {
+            const score = gig.subScores?.[key];
+            return score === undefined ? null : <div key={key}><dt>{label}</dt><dd>{score.toFixed(1)}</dd></div>;
+          })}
+        </dl>
       )}
 
       {/* Packages Table */}
       <section className="section" aria-labelledby="packages-heading">
         <h2 className="section-title" id="packages-heading">
-          Packages & Pricing
+          Packages and prices
         </h2>
 
         {gig.packages.length === 0 ? (
-          <p className="subtle">No packages were extracted for this gig.</p>
+          <p className="subtle">No packages saved.</p>
         ) : (
-          <div className="compare-scroll">
+          <div className="compare-scroll" role="region" aria-label="Gig packages" tabIndex={0}>
             <table className="pkg-table">
               <thead>
                 <tr>
@@ -314,13 +306,13 @@ export function GigDetailView({
 
         <div className="grid grid-2" style={{ marginBottom: 'var(--space-lg)', alignItems: 'start' }}>
           <div className="card">
-            <h3 style={{ fontSize: '1rem', marginBottom: 'var(--space-md)' }}>Rating Breakdown</h3>
+            <h3 style={{ fontSize: '1rem', marginBottom: 'var(--space-md)' }}>Rating breakdown</h3>
             <StarBreakdown breakdown={gig.starBreakdown} total={gig.reviewsCount} />
           </div>
 
           {gig.media && (
             <div className="card">
-              <h3 style={{ fontSize: '1rem', marginBottom: 'var(--space-md)' }}>Media & Assets</h3>
+              <h3 style={{ fontSize: '1rem', marginBottom: 'var(--space-md)' }}>Media and samples</h3>
               <dl className="kv">
                 <dt>Images</dt>
                 <dd className="mono">{gig.media.images}</dd>
@@ -346,7 +338,7 @@ export function GigDetailView({
         </div>
 
         {gig.reviews.length === 0 ? (
-          <p className="subtle">No individual reviews parsed on the visible page.</p>
+          <p className="subtle">No reviews saved.</p>
         ) : (
           <div>
             {gig.reviews.map((r, i) => (
