@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isRecordId } from '@/lib/record-id';
 import { badRequest, apiError } from '@/lib/api';
 import { getDb } from '@/db';
 import { deliveryLabel } from '@/lib/delivery';
@@ -35,6 +36,7 @@ export async function GET(
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+  if (!ids.every(isRecordId)) return badRequest('Invalid gig ID.');
 
   try {
     const db = getDb();

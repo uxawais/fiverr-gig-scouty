@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiPost } from '@/lib/client-api';
+import { ANALYZE_BATCH_SIZE, MAX_ANALYZE_URLS, splitBatches } from '@/lib/batches';
 import type { AnalyzeResultItem } from '@/lib/types';
 import { Badge, ErrorCard, Field } from './ui';
 import { ScoutIcon } from './ScoutIcon';
@@ -53,32 +54,46 @@ export function AnalyzePanel() {
       return;
     }
 
+    if (list.length > MAX_ANALYZE_URLS) {
+      setError({ message: `Enter up to ${MAX_ANALYZE_URLS} gig links at a time.` });
+      return;
+    }
+
     setBusy(true);
     setPasteKind('gig');
     setError(null);
     setResults(null);
-    setProgress(
-      forceRefresh
-        ? `Refreshing ${list.length} ${list.length === 1 ? 'gig' : 'gigs'}…`
-        : `Analyzing ${list.length} ${list.length === 1 ? 'gig' : 'gigs'}…`
-    );
+    const urls = [...new Set(list)];
+    const items: AnalyzeResultItem[] = [];
+    let processed = 0;
+    const showResults = () => {
+      if (items.length) setResults(items);
+      setUrlsText([
+        ...items.filter((item) => item.status === 'error').map((item) => item.url),
+        ...urls.slice(processed),
+      ].join('\n'));
+      if (items.some((item) => item.gigId)) router.refresh();
+    };
 
     try {
-      const data = await apiPost<{ results: AnalyzeResultItem[] }>('/api/analyze', {
-        urls: list,
-        force: forceRefresh,
-      });
-      setResults(data.results);
-      setProgress('');
-      setUrlsText(data.results.filter((item) => item.status === 'error').map((item) => item.url).join('\n'));
-      router.refresh();
+      for (const batch of splitBatches(urls, ANALYZE_BATCH_SIZE)) {
+        setProgress(`${forceRefresh ? 'Refreshing' : 'Analyzing'} gigs (${processed}/${urls.length})…`);
+        const data = await apiPost<{ results: AnalyzeResultItem[] }>('/api/analyze', {
+          urls: batch,
+          force: forceRefresh,
+        });
+        items.push(...data.results);
+        processed += batch.length;
+      }
+      showResults();
     } catch (e) {
-      setProgress('');
+      showResults();
       setError({
         message: e instanceof Error ? e.message : 'Analyze failed.',
         code: e instanceof Error ? (e as { code?: string }).code : undefined,
       });
     } finally {
+      setProgress('');
       setBusy(false);
     }
   }

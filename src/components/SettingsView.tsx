@@ -7,6 +7,7 @@ import type { rateLimitState } from '@/lib/rate-limit';
 import { Badge, Field } from './ui';
 import { PasteImport } from './PasteImport';
 import { apiGet, apiPost, apiPut } from '@/lib/client-api';
+import { IMPORT_BATCH_SIZE, MAX_BACKUP_GIGS, splitBatches } from '@/lib/batches';
 
 interface SettingsData {
   jinaApiKey: string | null;
@@ -40,6 +41,7 @@ export function SettingsView({
   // Import state
   const [importJson, setImportJson] = useState('');
   const [importing, setImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState('');
   const [importResult, setImportResult] = useState<{ imported: number; skipped: Array<{ url: string; reason: string }> } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
@@ -97,27 +99,41 @@ export function SettingsView({
     setImportResult(null);
     setImportError(null);
 
+    const report = { imported: 0, skipped: [] as Array<{ url: string; reason: string }> };
+    let processed = 0;
+
     try {
-      let parsed;
+      let parsed: unknown;
       try {
         parsed = JSON.parse(importJson);
       } catch {
         throw new Error('Invalid JSON format. Please check your syntax.');
       }
+      const gigs = Array.isArray(parsed) ? parsed : (parsed as { gigs?: unknown } | null)?.gigs;
+      if (!Array.isArray(gigs)) throw new Error('Choose a Scouty backup with a list of gigs.');
+      if (!gigs.length) throw new Error('That file contains no gigs.');
+      if (gigs.length > MAX_BACKUP_GIGS) throw new Error(`Choose a backup with up to ${MAX_BACKUP_GIGS} gigs.`);
 
-      const res = await apiPost<{
-        imported: number;
-        skipped: Array<{ url: string; reason: string }>;
-      }>('/api/import', parsed);
+      for (const batch of splitBatches(gigs, IMPORT_BATCH_SIZE)) {
+        setImportProgress(`Importing gigs (${processed}/${gigs.length})…`);
+        const result = await apiPost<typeof report>('/api/import', { gigs: batch });
+        report.imported += result.imported;
+        report.skipped.push(...result.skipped);
+        processed += batch.length;
+      }
 
-      setImportResult(res);
-      if (!res.skipped.length) setImportJson('');
-      loadLogs();
-      router.refresh();
+      setImportResult(report);
+      if (!report.skipped.length) setImportJson('');
     } catch (err) {
+      if (processed) setImportResult(report);
       setImportError(err instanceof Error ? err.message : 'Import failed.');
     } finally {
       setImporting(false);
+      setImportProgress('');
+      if (processed) {
+        loadLogs();
+        router.refresh();
+      }
     }
   }
 
@@ -296,7 +312,7 @@ export function SettingsView({
             )}
 
             <button type="submit" className="btn btn-primary" disabled={importing || !importJson.trim()}>
-              {importing ? 'Importing…' : 'Import gigs'}
+              {importing ? importProgress || 'Importing…' : 'Import gigs'}
             </button>
           </form>
         </div>

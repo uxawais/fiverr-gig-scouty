@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isRecordId } from '@/lib/record-id';
 import { apiError, badRequest } from '@/lib/api';
 import { getDb } from '@/db';
 import { gigs, sellers } from '@/db/schema';
@@ -41,6 +42,8 @@ export async function DELETE(request: Request) {
     if (url.searchParams.has('ids') && !onlyIds.length) {
       return badRequest('Select at least one gig to delete.');
     }
+
+    if (!onlyIds.every(isRecordId)) return badRequest('Invalid gig ID.');
 
     const removed =
       onlyIds.length > 0

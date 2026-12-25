@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isRecordId } from '@/lib/record-id';
 import { badRequest, notFound, apiError } from '@/lib/api';
 import { getDb } from '@/db';
 import { sellers } from '@/db/schema';
@@ -24,8 +25,13 @@ export async function POST(request: Request) {
     return badRequest('Request body must be JSON.');
   }
 
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return badRequest('Request body must be a JSON object.');
+  }
+
   const sellerId = typeof body.sellerId === 'string' ? body.sellerId : '';
   if (!sellerId) return badRequest('sellerId is required.');
+  if (!isRecordId(sellerId)) return badRequest('Invalid seller ID.');
 
   let seller;
   try {
