@@ -99,11 +99,24 @@ export async function listGigsForLibrary(): Promise<GigListItem[]> {
       .where(inArray(packagesTable.gigId, ids)),
   ]);
 
+  const tagsByGig = new Map<string, string[]>();
+  for (const { gigId, tag } of tagRows) {
+    const gigTags = tagsByGig.get(gigId) ?? [];
+    gigTags.push(tag);
+    tagsByGig.set(gigId, gigTags);
+  }
+
+  const pricesByGig = new Map<string, number[]>();
+  for (const { gigId, price } of pkgRows) {
+    const parsed = toNum(price);
+    if (parsed === null) continue;
+    const gigPrices = pricesByGig.get(gigId) ?? [];
+    gigPrices.push(parsed);
+    pricesByGig.set(gigId, gigPrices);
+  }
+
   return rows.map((r) => {
-    const prices = pkgRows
-      .filter((p) => p.gigId === r.id)
-      .map((p) => toNum(p.price))
-      .filter((p): p is number => p !== null);
+    const prices = pricesByGig.get(r.id) ?? [];
 
     return {
       id: r.id,
@@ -120,7 +133,7 @@ export async function listGigsForLibrary(): Promise<GigListItem[]> {
       firstSeenAt: new Date(r.firstSeenAt).toISOString(),
       snapshotCount: r.snapshotCount ?? 0,
       ageHours: ageHours(r.snapshotTakenAt ?? r.updatedAt),
-      tags: tagRows.filter((t) => t.gigId === r.id).map((t) => t.tag),
+      tags: tagsByGig.get(r.id) ?? [],
       minPrice: prices.length > 0 ? Math.min(...prices) : null,
       maxPrice: prices.length > 0 ? Math.max(...prices) : null,
       url: gigUrl(r.username, r.slug),
@@ -267,24 +280,25 @@ export async function getGigDetail(id: string): Promise<GigDetail | null> {
 
 export async function getSellerDetail(id: string): Promise<SellerDetail | null> {
   const db = getDb();
-  const rows = await db.select().from(sellers).where(eq(sellers.id, id)).limit(1);
+  const [rows, gigRows] = await Promise.all([
+    db.select().from(sellers).where(eq(sellers.id, id)).limit(1),
+    db
+      .select({
+        id: gigs.id,
+        username: gigs.username,
+        slug: gigs.slug,
+        title: gigs.title,
+        rating: gigs.rating,
+        reviewsCount: gigs.reviewsCount,
+        updatedAt: gigs.updatedAt,
+        firstSeenAt: gigs.firstSeenAt,
+      })
+      .from(gigs)
+      .where(eq(gigs.sellerId, id))
+      .orderBy(desc(gigs.updatedAt)),
+  ]);
   const seller = rows[0];
   if (!seller) return null;
-
-  const gigRows = await db
-    .select({
-      id: gigs.id,
-      username: gigs.username,
-      slug: gigs.slug,
-      title: gigs.title,
-      rating: gigs.rating,
-      reviewsCount: gigs.reviewsCount,
-      updatedAt: gigs.updatedAt,
-      firstSeenAt: gigs.firstSeenAt,
-    })
-    .from(gigs)
-    .where(eq(gigs.sellerId, id))
-    .orderBy(desc(gigs.updatedAt));
 
   const gigIds = gigRows.map((g) => g.id);
 
@@ -299,6 +313,15 @@ export async function getSellerDetail(id: string): Promise<SellerDetail | null> 
           .where(inArray(packagesTable.gigId, gigIds))
       : Promise.resolve([]),
   ]);
+
+  const pricesByGig = new Map<string, number[]>();
+  for (const { gigId, price } of pkgRows) {
+    const parsed = toNum(price);
+    if (parsed === null) continue;
+    const gigPrices = pricesByGig.get(gigId) ?? [];
+    gigPrices.push(parsed);
+    pricesByGig.set(gigId, gigPrices);
+  }
 
   const gigTitleById = new Map(gigRows.map((g) => [g.id, g.title]));
   const gigSlugById = new Map(gigRows.map((g) => [g.id, g.slug]));
@@ -320,10 +343,7 @@ export async function getSellerDetail(id: string): Promise<SellerDetail | null> 
     hourlyRate: seller.hourlyRate,
     clients: (seller.clients as string[] | null) ?? [],
     gigs: gigRows.map((g) => {
-      const prices = pkgRows
-        .filter((p) => p.gigId === g.id)
-        .map((p) => toNum(p.price))
-        .filter((p): p is number => p !== null);
+      const prices = pricesByGig.get(g.id) ?? [];
       return {
         id: g.id,
         username: g.username,
