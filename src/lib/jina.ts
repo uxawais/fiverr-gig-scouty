@@ -103,6 +103,13 @@ async function fetchOnce(fiverrUrl: string, apiKey: string): Promise<string> {
       );
     }
 
+    if (response.status === 402) {
+      throw new FetchError(
+        'proxy_error',
+        'The reader reports insufficient account balance (HTTP 402). Check the Jina account balance, or paste the Fiverr page text instead.'
+      );
+    }
+
     if (response.status === 403) {
       throw new FetchError(
         'proxy_error',

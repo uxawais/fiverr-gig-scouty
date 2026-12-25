@@ -25,6 +25,14 @@ describe('reader client', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('explains a reader account with insufficient balance without retrying', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 402 }));
+    await expect(fetchFiverrPage('https://www.fiverr.com/example')).rejects.toMatchObject({
+      code: 'proxy_error', message: expect.stringContaining('insufficient account balance'),
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects a 200 challenge page without retrying or saving it', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(
       'Title: Fiverr\nWarning: Target URL returned error 403: Forbidden\nMarkdown Content:\n## It needs a human touch',
