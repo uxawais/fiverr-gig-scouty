@@ -282,7 +282,8 @@ export async function getSellerDetail(id: string): Promise<SellerDetail | null> 
   const db = getDb();
   const [rows, gigRows] = await Promise.all([
     db.select().from(sellers).where(eq(sellers.id, id)).limit(1),
-    db.select({
+    db
+      .select({
         id: gigs.id,
         username: gigs.username,
         slug: gigs.slug,
@@ -291,8 +292,8 @@ export async function getSellerDetail(id: string): Promise<SellerDetail | null> 
         reviewsCount: gigs.reviewsCount,
         updatedAt: gigs.updatedAt,
         firstSeenAt: gigs.firstSeenAt,
-    })
-    .from(gigs)
+      })
+      .from(gigs)
       .where(eq(gigs.sellerId, id))
       .orderBy(desc(gigs.updatedAt)),
   ]);
