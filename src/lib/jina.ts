@@ -19,6 +19,16 @@ const TIMEOUT_MS = 45_000;
 /** Below this length the page almost certainly rendered only partially. */
 const MIN_USABLE_CHARS = 3_000;
 
+function rejectBlockedPage(markdown: string): void {
+  if (/Warning: Target URL returned error 403: Forbidden/i.test(markdown) ||
+      (/It needs a human touch/i.test(markdown) && /Complete the task and we.ll get you right back into Fiverr/i.test(markdown))) {
+    throw new FetchError(
+      'proxy_error',
+      'Fiverr blocked the reader. Copy the page text from your browser and use Paste page text.'
+    );
+  }
+}
+
 export interface ProxyResult {
   markdown: string;
   durationMs: number;
@@ -86,6 +96,20 @@ async function fetchOnce(fiverrUrl: string, apiKey: string): Promise<string> {
       cache: 'no-store',
     });
 
+    if (response.status === 401) {
+      throw new FetchError(
+        'proxy_error',
+        'The reader denied the request (HTTP 401). Check the Jina API key in Settings if one is configured, or paste the page text instead.'
+      );
+    }
+
+    if (response.status === 403) {
+      throw new FetchError(
+        'proxy_error',
+        'The reader denied access (HTTP 403). Paste the Fiverr page text instead.'
+      );
+    }
+
     if (response.status === 429) {
       throw new FetchError(
         'rate_limited',
@@ -102,7 +126,9 @@ async function fetchOnce(fiverrUrl: string, apiKey: string): Promise<string> {
       );
     }
 
-    return await response.text();
+    const markdown = await response.text();
+    rejectBlockedPage(markdown);
+    return markdown;
   } catch (error) {
     if (error instanceof FetchError) throw error;
     if (error instanceof Error && error.name === 'AbortError') {
